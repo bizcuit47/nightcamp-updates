@@ -1,0 +1,4 @@
+{
+ "body": "{\"v\":202612061209,\"at\":\"2026-12-06T05:09:14.877Z\",\"notes\":\"แพตช์แรก\\n- กฎเก็บเข้าคลัง: เพิ่มคะแนนชิ้นและโชค\\n- คราฟยารอหลุดการต่อสู้ก่อน (เกมห้ามคราฟ 8 วิหลังตี)\\n- หลุดการเชื่อมต่อ: รีโหลดจอและเข้าเกมใหม่เอง\\n- ย้ายแชแนลเมื่อคนแย่งฟาร์ม (เปิดที่ ⚙ ตั้งค่า)\",\"minApp\":\"1.0.0\",\"files\":{\"dashboard.html\":{\"sha256\":\"66f4c8d53ba7d2a89f2552a7ceb28e5dc87c834e8d8cf270413e9c7218b58b28\",\"size\":87579},\"nightcamp-sender.console.js\":{\"sha256\":\"c9d4d1ddf5f120589a426fd9cc020393e8c7a71c0839aecd413f83eb35b2beb0\",\"size\":85172},\"autostart.js\":{\"sha256\":\"1a74afd32d80a2887fd3a4eb7ca5aa3598b13350b7bd590813315caf0282e3f4\",\"size\":13422}}}",
+ "sig": "_kBG6SllElQnmIRswyctyY-zfna7nlpT44v2djgEQJDFOMpD0BN2DPJZFaO4gRk6rm4jcRiONQ6d7UYIRdRtAg"
+}
