@@ -3,6 +3,13 @@
   const SERVER = 'http://127.0.0.1:8765';
   const EVERY_MS = 2000;
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  // เปิดผ่านปุ่ม 🌐 Chrome จอ N: โปรแกรมเปิดหน้า 127.0.0.1:8765/go?n=N ก่อน → จำเลขจอไว้ในโปรไฟล์นั้น (Tampermonkey) แล้วค่อยเข้าเกม
+  if (/^http:\/\/(127\.0\.0\.1|localhost):\d+\/go/.test(String(W.location.href))) {
+    const n = +new URLSearchParams(W.location.search).get('n') || 0;
+    if (n > 0 && n <= 12 && typeof GM_setValue === 'function') GM_setValue('ncdash_scr', n);
+    return;
+  }
+  if (!W.__ncScreen) { try { const v = typeof GM_getValue === 'function' ? +GM_getValue('ncdash_scr', 0) || 0 : 0; if (v > 0 && v <= 12) W.__ncScreen = v; } catch (e) { /* ignore */ } }
 
   // id ประจำแท็บนี้ (แต่ละแท็บ/หน้าต่างได้ id ไม่ซ้ำ แม้อยู่โปรไฟล์เดียวกัน; รีเฟรชแล้ว id เดิม)
   let id = '';
@@ -153,6 +160,7 @@
   // ---------- งานอัตโนมัติ: คราฟยา / เก็บของเข้าคลัง (เรียกฟังก์ชันของเกมเอง เหมือนกดเมนู) ----------
   let cfg = {};                       // ค่าตั้งค่าจาก dashboard (ได้มากับการส่งข้อมูลทุกรอบ)
   let job = null;                     // { kind, t0 }  ทำทีละงาน
+  let refillPauseUntil = 0;           // วัสดุ/เหรียญไม่พอคราฟ → ไม่ไปคราฟยาอัตโนมัติจนถึงเวลานี้
   let wf = null;                      // รอเดินไปหา lead หลังวาร์ป
   const JOB_TIMEOUT_MS = 4 * 60 * 1000;
   const LOGQ = [];   // บันทึกล่าสุดของตัวส่ง (ส่งให้ dashboard/MCP อ่านย้อนหลังได้)
@@ -332,7 +340,8 @@
     const pendingJob = job;
     if (!pendingJob || pendingJob.kind !== 'refill') return;
     const P = cfg.potion || {}, items = brewItems(P, pendingJob.which);
-    let index = 0, remaining = null;
+    let index = 0, remaining = null, made = 0, short = false;
+    const why = [];   // เหตุผลที่คราฟไม่ได้ (ไว้แจ้งเตือน Discord/มือถือ)
     const nextBrew = () => {
       if (job !== pendingJob) return;
       const NC = W.NC, g = G_(), p = g && g.player;
@@ -356,6 +365,15 @@
           }
           if (!plan || !plan.ok) {
             logj('ข้าม', R.q.name, 'มี', p[R.q.key] | 0, 'เป้า', target, needed <= 0 ? '(ครบเป้าแล้ว)' : '(วัสดุ/เหรียญไม่พอ)', plan || 'ไม่มีแผนคราฟ');
+            if (needed > 0) {
+              short = true;
+              // บอกให้ชัดว่าขาดเหรียญหรือวัสดุ: ดูจากแผนคราฟ 1 ชุด (coins = เหรียญที่ต้องใช้, short = วัสดุที่ขาด)
+              let one = null; try { one = NC.Brew.plan(p, id, 1); } catch (e) { /* ignore */ }
+              const have = p.coins | 0, cost = one && +one.coins || 0, miss = one && +one.short || 0, bits = [];
+              if (cost > have) bits.push('เหรียญไม่พอ (ต้องใช้ ' + cost + ' มี ' + have + ')');
+              if (miss > 0) bits.push('วัสดุไม่พอ (ขาด ' + miss + ' ชิ้น)');
+              why.push(R.q.name + ': ' + (bits.join(', ') || 'วัสดุ/เหรียญไม่พอ'));
+            }
             index++; remaining = null; continue;
           }
           const online = NC.Online && NC.Online.enabled, world = NC.OnlineWorld;
@@ -396,6 +414,7 @@
             if ((player[R.q.key] | 0) >= before + batches * per || (confirmed && Date.now() - sentAt >= 1500)) {
               detach();
               logj('ยืนยันคราฟสำเร็จ', R.q.name, 'x' + batches * per);
+              made++;
               remaining -= batches;
               if (remaining <= 0) { index++; remaining = null; }
               // Let the game's pending-result handler finish before the next request.
@@ -412,6 +431,8 @@
           return;
         }
         if (!(job && (job.parent || (job.ret && job.ret.spot)))) followLead();
+        // คราฟไม่ได้สักขวดเพราะวัสดุ/เหรียญไม่พอ → กลับไปฟาร์ม และพักการเช็กยา 30 นาที (กันวิ่งไปแคมป์ซ้ำทุก 5 นาที)
+        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('⚠️ คราฟยาไม่ได้ · ' + (why.join(' · ') || 'วัสดุ/เหรียญไม่พอ') + (pendingJob.parent ? ' → ไปขายของต่อ' : ' → กลับไปฟาร์มต่อ') + ' (พักเช็กยา 30 นาที)'); }
         endJob('คราฟยาเสร็จ');
       } catch (e) { endJob('คราฟยาเกิดข้อผิดพลาด: ' + e.message); }
     };
@@ -464,7 +485,7 @@
       logj('วน: ของเต็ม'); return startRound('วน: ของเต็ม');
     }
     const { lr, lb } = lowPotions();
-    if ((lr.length || lb.length) && now - loopT.refill > 5 * 60 * 1000) {
+    if ((lr.length || lb.length) && now - loopT.refill > 5 * 60 * 1000 && now >= refillPauseUntil) {
       loopT.refill = now; logj('วน: ยาใกล้หมด');
       return startRefill('วน: ยาใกล้หมด', lr.length && lb.length ? 'both' : lr.length ? 'red' : 'blue');
     }
@@ -482,7 +503,7 @@
     if (halted) return;
     const P = cfg.potion; if (!P || !P.enabled || job) return;
     const g = G_(), p = g && g.player; if (!p || p.dead > 0) return;
-    if (Date.now() - lastRefillCheck < 5 * 60 * 1000) return;   // เช็กใหม่ทุก 5 นาที กันวนซ้ำ
+    if (Date.now() - lastRefillCheck < 5 * 60 * 1000 || Date.now() < refillPauseUntil) return;   // เช็กใหม่ทุก 5 นาที กันวนซ้ำ
     const { lr, lb } = lowPotions();
     if (lr.length || lb.length) { lastRefillCheck = Date.now(); startRefill('ยาต่ำกว่าที่ตั้ง: ' + lr.concat(lb).join(','), lr.length && lb.length ? 'both' : lr.length ? 'red' : 'blue'); }
   }
@@ -568,7 +589,8 @@
   }
   const takeEvents = () => EVQ.splice(0, EVQ.length);
   const spotKey = () => 'ncdash_spot_' + (+W.__ncScreen || 0);
-  function loadSpot() { try { return JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { return null; } }
+  let srvSpot = null;   // จุดฟาร์มที่โปรแกรมจำไว้ตามชื่อตัวละคร (ใช้เมื่อโปรไฟล์/จอนี้ยังไม่เคยบันทึก)
+  function loadSpot() { let s = null; try { s = JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { /* ignore */ } return s || srvSpot; }
   function saveSpot() {
     const g = G_(), p = g && g.player;
     if (!p) return null;
@@ -1091,5 +1113,17 @@
   W.__ncdashAuto = setInterval(autoFollow, 1000);
 
   if (W.__ncdashTimer) clearInterval(W.__ncdashTimer);  // วางซ้ำใน Console ได้ ไม่ซ้อนกัน
-  W.__ncdashTimer = setInterval(() => { const d = read(); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
+  // เลเวลอัพ / จ็อบเลเวลอัพ / เปลี่ยนอาชีพ → แจ้งเตือน (ส่งเป็น event ไปให้โปรแกรมส่งต่อ Discord/มือถือ)
+  //  โปรแกรมรุ่นใหม่รับหัวข้อ 'level' (srvFeat) · รุ่นเก่ารับแค่ weight/round/potion → ส่งเป็น 'round' แทน และขึ้นต้นข้อความด้วยเลขเลเวลกันโดนตัวกันซ้ำ
+  let lvPrev = null, srvFeat = [];
+  function lvWatch(d) {
+    if (!d || !d.name || !(d.lv > 0)) return;
+    const now = { name: d.name, lv: d.lv | 0, jl: d.jobLv | 0, jn: String(d.jobName || '') }, was = lvPrev; lvPrev = now;
+    if (!was || was.name !== now.name) return;   // เห็นครั้งแรก/เปลี่ยนตัวละคร = จำไว้เฉย ๆ
+    const k = srvFeat.includes('level') ? 'level' : 'round';
+    if (now.lv > was.lv && now.lv - was.lv <= 20) emit(k, 'Lv ' + now.lv + ' 🎉 เลเวลอัพ (จาก ' + was.lv + ')');
+    if (now.jn && was.jn && now.jn !== was.jn) emit(k, 'อาชีพ ' + now.jn + ' 🧭 เปลี่ยนอาชีพ (จาก ' + was.jn + (now.jl ? ' · Job Lv ' + now.jl : '') + ')');
+    else if (now.jl > was.jl && now.jl - was.jl <= 20) emit(k, 'Job Lv ' + now.jl + ' ⭐ จ็อบเลเวลอัพ ' + now.jn + ' (จาก ' + was.jl + ')');
+  }
+  W.__ncdashTimer = setInterval(() => { const d = read(); lvWatch(d); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && Array.isArray(res.feat)) srvFeat = res.feat; if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
 })();

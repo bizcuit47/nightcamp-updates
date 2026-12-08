@@ -686,7 +686,21 @@ const GUIDE = [
   ['⚙ ตั้งค่า', 'เกณฑ์น้ำหนัก ขั้นต่ำยา กฎเก็บ/ขาย ตาย→กลับฟาร์ม และแจ้งเตือนมือถือ'],
   ['🖥 เลือก browser', 'เลือกว่าจะแสดงการ์ดของจอไหนบ้าง (สูงสุด 12)'],
   ['▶ Start / ⏹ (แถบเปิดจอเกม)', 'เปิด/ปิดหน้าต่างเกมของแต่ละจอ · ติ๊ก "ไม่ล็อกเซิร์ฟ" ถ้าอยากเลือกเซิร์ฟเวอร์เอง'],
+  ['🌐 เปิดในเบราว์เซอร์', 'ทางเลือกเมื่อหน้าต่างในโปรแกรมติด Cloudflare · เปิด Chrome หรือ Brave ปกติแยกโปรไฟล์ต่อจอ ใช้คู่กับ Tampermonkey'],
 ];
+INFO.chrome = { title: '🌐 เปิดเกมใน Chrome/Brave + Tampermonkey', html: `
+<div class="sec"><b>เลือกเบราว์เซอร์</b><div class="hint">ช่องเลือกหน้าปุ่ม: อัตโนมัติ (Chrome ก่อน ไม่มีค่อยใช้ Brave) · Chrome · Brave · โปรไฟล์ของ Chrome กับ Brave แยกกัน ถ้าเปลี่ยนต้องล็อกอินและติดตั้งใหม่ · Brave: ถ้าเกมหรือหน้า Cloudflare โหลดไม่ขึ้น กดไอคอนสิงโตบนแถบที่อยู่แล้วปิด Shields เฉพาะ play.nightcamp.app</div></div>
+<div class="sec"><b>ใช้เมื่อไหร่</b><div class="hint">เมื่อหน้าต่างเกมในโปรแกรมติดด่าน Cloudflare แต่เข้าผ่าน Chrome ได้ · โปรแกรมต้องเปิดค้างไว้ (เป็นตัวรับข้อมูลให้ Dashboard)</div></div>
+<div class="sec"><b>ครั้งแรกของแต่ละจอ (ทำครั้งเดียว)</b><div class="hint" style="line-height:1.7">
+1. กดปุ่ม <span class="k">จอ N</span> · จะเปิดเบราว์เซอร์หน้าต่างใหม่ (โปรไฟล์ของจอนั้น) มา 3 แท็บ<br>
+2. แท็บ Tampermonkey → กด <b>เพิ่มใน Chrome</b> (Add to Chrome / Add to Brave) → <b>เพิ่มส่วนขยาย</b><br>
+3. เปิดสิทธิ์สคริปต์: คลิกขวาไอคอน Tampermonkey → <b>จัดการส่วนขยาย</b> → เปิด <b>อนุญาตสคริปต์ของผู้ใช้</b> (Allow User Scripts) · Chrome รุ่นเก่าให้เปิด <b>โหมดนักพัฒนาซอฟต์แวร์</b> มุมขวาบนของหน้า chrome://extensions แทน<br>
+4. แท็บ <b>nightcamp-sender.user.js</b> → รีโหลด (F5) → Tampermonkey จะขึ้นหน้าติดตั้ง → กด <b>ติดตั้ง</b> (Install)<br>
+5. แท็บเกม → รีโหลด → ติ๊กยืนยัน Cloudflare เอง → ล็อกอิน เลือกเซิร์ฟ ตัวละคร CH เอง<br>
+6. การ์ดจอนั้นจะขึ้นใน Dashboard ภายในไม่กี่วินาที</div></div>
+<div class="sec"><b>ครั้งต่อไป</b><div class="hint">กดปุ่มจอ N → เปิดหน้าเกมทันที · สคริปต์ทำงานเอง · ล็อกอินยังจำไว้ในโปรไฟล์นั้น</div></div>
+<div class="sec"><b>อัปเดตสคริปต์</b><div class="hint">หลังกด 🔄 อัปเดต ในโปรแกรม Tampermonkey จะดึงสคริปต์ใหม่จากโปรแกรมเองตามรอบ · อยากได้ทันที: เปิดแท็บ http://127.0.0.1:8765/nightcamp-sender.user.js แล้วกดอัปเดต</div></div>
+<div class="sec"><b>ข้อจำกัดเทียบกับหน้าต่างในโปรแกรม</b><div class="hint">ไม่มีเข้าเกมอัตโนมัติ · ไม่มีรีโหลดเองเมื่อหลุด · ขายวัสดุอาจต้องเปิดร้านเอง · ปุ่ม ▶ Start/ขนาดจอ ใช้กับ Chrome ไม่ได้ (ปรับขนาดหน้าต่าง Chrome เอง) · แต่ละจอควรใช้ปุ่มเดิมทุกครั้ง เพราะล็อกอินแยกตามโปรไฟล์</div></div>` };
 function showInfo(key) {
   const box = $('#infobox'), it = INFO[key];
   box.innerHTML = key === 'guide'
@@ -732,12 +746,13 @@ async function loadNotify() {
       <label><input type="checkbox" id="n_e_round" ${ev.round ? 'checked' : ''}> รอบขายของ/กลับฟาร์ม</label>
       <label><input type="checkbox" id="n_e_potion" ${ev.potion ? 'checked' : ''}> ยาใกล้หมด/คราฟยา</label>
       <label><input type="checkbox" id="n_e_dead" ${ev.dead ? 'checked' : ''}> ตัวละครตาย</label>
+      <label><input type="checkbox" id="n_e_level" ${ev.level !== false ? 'checked' : ''}> เลเวล/จ็อบอัพ</label>
       <label><input type="checkbox" id="n_e_offline" ${ev.offline ? 'checked' : ''}> หลุดการเชื่อมต่อ</label></div>
     <div class="frow"><button id="n_save">บันทึกแจ้งเตือน</button><button id="n_test">ส่งทดสอบ</button><span class="hint" id="n_msg">${n.lastError ? 'ล่าสุดผิดพลาด: ' + esc(n.lastError) : ''}</span></div>`;
 }
 async function saveNotify() {
   const v = (id) => ($('#' + id).value || '').trim(), b = { ntfy: { server: v('n_srv') || 'https://ntfy.sh', topic: v('n_topic') }, telegram: { token: v('n_tgt'), chatId: v('n_tgc') },
-    events: { weight: $('#n_e_weight').checked, round: $('#n_e_round').checked, potion: $('#n_e_potion').checked, dead: $('#n_e_dead').checked, offline: $('#n_e_offline').checked } };
+    events: { weight: $('#n_e_weight').checked, round: $('#n_e_round').checked, potion: $('#n_e_potion').checked, dead: $('#n_e_dead').checked, level: $('#n_e_level').checked, offline: $('#n_e_offline').checked } };
   if (v('n_dc')) b.discord = v('n_dc');
   await fetch('/api/notify', { method: 'POST', body: JSON.stringify(b) });
 }
@@ -769,7 +784,7 @@ document.addEventListener('click', async (e) => {
         if (c && (t.screens || (t.screens = {}))[m] !== c.data.screen) { t.screens[m] = c.data.screen; ch = true; } }
       if (ch) saveSquad(Q);
     }
-    const TQ = squadCfg().teams, s = JSON.stringify([running, cfg.server, cfg.free, cfg.ch, cfg.chars, cfg.res, cfg.adv, TQ]);
+    const TQ = squadCfg().teams, s = JSON.stringify([running, cfg.server, cfg.free, cfg.ch, cfg.chars, cfg.res, cfg.adv, TQ, cfg.browser, cfg.chromeN]);
     if (s === sig) return; sig = s;
     let h = `<b>🎮 เปิดจอเกม</b> <label>เซิร์ฟเวอร์ <input id="lsrv" size="9" value="${esc(cfg.server)}" ${cfg.free ? 'disabled' : ''}></label> <label title="ไม่เลือกเซิร์ฟเวอร์ให้ เข้าเซิร์ฟเวอร์ไหนก็ได้เอง (freestyle)"><input type="checkbox" id="lfree" ${cfg.free ? 'checked' : ''}> ไม่ล็อกเซิร์ฟ (เลือกเองได้)</label> <label title="เลือกแชแนล (CH) เดียวกันทุกจอก่อนเข้าเกมทุกครั้ง · 0 = อัตโนมัติ · ถ้า CH เต็มหรือเพิ่งออกจากเกม เกมจะพาเข้า CH อื่นแทน">แชแนล CH <input type="number" id="lch" min="0" max="999" style="width:62px" value="${cfg.ch | 0}"> <span class="hint">(0 = อัตโนมัติ)</span></label>`;
     const runN = new Set(running.map((x) => x.n));
@@ -792,6 +807,10 @@ document.addEventListener('click', async (e) => {
         <button data-lset="${n}" title="ตั้งขนาดตามที่กรอก (กว้าง 100–7680 · สูง 60–4320)">ตั้ง</button>
         <button data-lgo="${n}" data-run="${on ? 1 : 0}">${on ? '⏹ ปิด' : '▶ Start'}</button></span>`;
     }
+    const bw = cfg.browser || 'auto', bwName = { auto: 'เบราว์เซอร์', chrome: 'Chrome', brave: 'Brave' }[bw] || 'เบราว์เซอร์';
+    h += `<div class="frow" style="width:100%"><b>🌐 เปิดในเบราว์เซอร์</b> <select id="lbrowser" title="อัตโนมัติ = ใช้ Chrome ถ้ามี ไม่มีค่อยใช้ Brave · โปรไฟล์ Chrome กับ Brave แยกกัน (ต้องล็อกอิน/ติดตั้งแยก)">${[['auto', 'อัตโนมัติ'], ['chrome', 'Chrome'], ['brave', 'Brave']].map(([k, l]) => `<option value="${k}" ${k === bw ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="hint">ใช้เมื่อหน้าต่างในโปรแกรมติด Cloudflare · โปรไฟล์แยกต่อจอ</span> `
+      + Array.from({ length: Math.max(4, cfg.chromeN | 0) }, (_, i) => `<button data-chrome="${i + 1}" title="เปิด ${bwName} โปรไฟล์ของจอ ${i + 1}">${bwName === 'เบราว์เซอร์' ? '🌐' : bwName} จอ ${i + 1}</button>`).join(' ')
+      + ` <button data-chromemore title="เพิ่มปุ่มจอ (สูงสุด 12)">＋</button> <button data-info="chrome">วิธีติดตั้ง</button> <span class="hint" id="chromeMsg"></span></div>`;
     box.innerHTML = h;
   }
   async function poll() { try { running = await window.ncApp.status(); } catch (e) {} draw(); }
@@ -819,6 +838,20 @@ document.addEventListener('click', async (e) => {
         await window.ncApp.start(n, Object.assign({ server: cfg.free ? '' : cfg.server, char: cfg.chars[n] | 0, channel: cfg.ch | 0 }, wh(n))); poll(); await new Promise((r) => setTimeout(r, 3000)); }
       sig = ''; return poll();
     }
+    if (e.target.closest('[data-chromemore]')) { cfg.chromeN = Math.min(12, Math.max(4, cfg.chromeN | 0) + 1); save(); sig = ''; return draw(); }
+    const cb = e.target.closest('[data-chrome]');
+    if (cb) {
+      const n = +cb.dataset.chrome, msg = (t) => { const m = $('#chromeMsg'); if (m) m.textContent = t; };
+      cb.disabled = true;
+      try {
+        const r = await (await fetch('/api/chrome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n, browser: cfg.browser || 'auto' }) })).json();
+        if (!r.ok) msg('⚠ ' + (r.error || 'เปิดไม่ได้'));
+        else if (r.first) { msg(`เปิด ${r.name} จอ ${n} ครั้งแรก · ทำตามวิธีติดตั้ง`); showInfo('chrome'); }
+        else msg(`เปิด ${r.name} จอ ${n} แล้ว`);
+      } catch (err) { msg('⚠ ติดต่อโปรแกรมไม่ได้'); }
+      setTimeout(() => { cb.disabled = false; }, 3000);
+      return;
+    }
     const st = e.target.closest('[data-lset]'); if (st) return applyCustom(+st.dataset.lset);
     const b = e.target.closest('[data-lgo]'); if (!b) return;
     const n = +b.dataset.lgo;
@@ -827,6 +860,7 @@ document.addEventListener('click', async (e) => {
     poll();
   });
   box.addEventListener('change', async (e) => {
+    if (e.target.id === 'lbrowser') { cfg.browser = e.target.value; save(); sig = ''; draw(); }
     if (e.target.id === 'lch') { cfg.ch = Math.max(0, Math.min(999, +e.target.value | 0)); save(); }
     if (e.target.id === 'ladv') { cfg.adv = e.target.checked; save(); sig = ''; draw(); }
     if (e.target.id === 'lfree') { cfg.free = e.target.checked; save(); sig = ''; draw(); }

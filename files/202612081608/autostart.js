@@ -6,6 +6,16 @@
   const vis = (e) => !!e && e.getClientRects().length > 0;
   let lastAct = 0, srvTries = 0, charTries = 0, chTries = 0, srvSkip = false;
   const stop = (why) => { clearInterval(W.__ncAS); W.__ncAS = 0; log(why); };
+  // ด่านยืนยันว่าไม่ใช่บอท (Cloudflare Turnstile / ตัวตรวจของเกม) ขึ้นอยู่ → ผู้ใช้ต้องติ๊กเอง: ระบบแค่รอ ไม่นับเวลา ไม่รีโหลด ไม่แตะด่าน
+  const humanCheck = () => {
+    try {
+      if ([...document.querySelectorAll('iframe')].some((f) => /challenges\.cloudflare\.com|turnstile/i.test(f.src || '') && f.getClientRects().length)) return true;
+      const box = document.querySelector('.cf-turnstile, [id^="cf-chl"], [class*="captcha" i]');
+      if (box && box.getClientRects().length && /บอท|ยืนยัน|verify|human/i.test(box.textContent || box.className || '')) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  };
+  let hcSaid = 0;
   // ---- reconnect: เคยเข้าเกมแล้ว (จำใน sessionStorage อยู่ข้ามการรีโหลด) แต่หลุด/ล็อกอินไม่ผ่าน → รีโหลดหน้าเกมแล้วเข้าใหม่เอง ----
   //  เกมบอกว่าจะต่อเอง แต่บางครั้งค้างหน้า "หลุดการเชื่อมต่อ" เป็นชั่วโมง · รอ 60 วิ ก่อน (ไม่นับตอนย้ายแชแนล)
   //  เข้าไม่ได้ซ้ำ ๆ (เซิร์ฟเวอร์ล่ม) → รอนานขึ้นทีละเท่า 1, 2, 4 … สูงสุด 10 นาที · โหมดวนอัตโนมัติจำไว้ในเครื่อง พาไปฟาร์มต่อเอง
@@ -28,6 +38,7 @@
         const NC = W.NC, ok = NC && NC.OnlineWorld && NC.OnlineWorld.ready;
         const moving = NC && ((NC.OnlineChannels && NC.OnlineChannels.busy) || NC.Online.moving || NC.Online.status === 'channel');
         if (ok || moving) { if (down && ok) log('ต่อกลับได้แล้ว'); down = 0; if (ok) rsSet({ wasIn: true, fails: 0 }); return; }
+        if (humanCheck()) { if (down) down = Date.now(); return; }   // ด่านยืนยันตัวตนขึ้นอยู่ → ไม่รีโหลด รอผู้เล่นติ๊ก
         if (!down) { down = Date.now(); const d = NC && NC.Online && NC.Online.lastDrop; log('หลุดการเชื่อมต่อ', d && d.words ? '(' + d.words + ')' : '', '· รอเกมต่อเอง 60 วิ'); }
         if (Date.now() - down > 60000) { clearInterval(W.__ncWD); W.__ncWD = 0; log('เกมไม่ต่อกลับเองใน 60 วิ → รีโหลดหน้าเกม'); W.location.reload(); }
       } catch (e) { /* ignore */ }
@@ -57,6 +68,7 @@
     try {
       const NC = W.NC;
       if (!NC || !NC.OnlineServers || !NC.OnlineLobby) return;
+      if (humanCheck()) { t0 = Date.now(); lastAct = Date.now(); if (Date.now() - hcSaid > 60000) { hcSaid = Date.now(); log('รอผู้เล่นติ๊กยืนยันว่าไม่ใช่บอท (Cloudflare) — ติ๊กเสร็จแล้วจะเข้าเกมต่อเอง'); } return; }
       if (Date.now() - t0 > 150000) { stop('หมดเวลา (ล็อกอินหรือยัง? ลองเลือกเองในหน้าเกม)'); reloadLater('เข้าเกมใหม่ไม่สำเร็จ'); return; }
       if (NC.OnlineWorld && NC.OnlineWorld.ready) { stop('เข้าเกมแล้ว'); rsSet({ wasIn: true, fails: 0 }); fixChannel(+cfg.channel | 0); watchDrop(); return; }
       if (Date.now() - lastAct < 1500) return;
