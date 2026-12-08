@@ -54,6 +54,7 @@
 
     const j = NC.JOBS && NC.JOBS[p.job];
     return {
+      warps: safe(warpList, null),
       name: p.name, lv: p.lv | 0, xp: p.xp || 0, xpNeed: safe(() => NC.xpNext(p.lv), 0), lvMax: NC.LV_MAX || 99,
       job: p.job, jobName: (j && j.name) || p.job, jobLv: p.jobLv | 0, jobXp: p.jobXp || 0,
       jobXpNeed: safe(() => NC.jobXpNeed.run(NC, [p.jobLv, p.job]), 0), jobMax: safe(() => NC.jobMax(p), 0),
@@ -105,7 +106,7 @@
         const coins = (g.player && g.player.coins) | 0;
         const why = g.player && g.player.dead > 0 ? 'ตายอยู่' : 'เหรียญไม่พอ (มี ' + coins + ') หรือเพิ่งวาร์ปไปไม่ถึง 1.5 วิ';
         console.log('[ncdash] dashboard สั่ง วาร์ปไป', NC.MAPS[id].name || id, a ? 'ส่งคำขอแล้ว' : 'ไม่สำเร็จ: ' + why);
-        if (a) wf = { map: id, t0: Date.now(), last: 0, tries: 0 };   // ถึงแมพแล้วเดินไปหา lead ต่อ
+        if (a && c.which !== 'free') wf = { map: id, t0: Date.now(), last: 0, tries: 0 };   // ถึงแมพแล้วเดินไปหา lead ต่อ (วาร์ปเลือกแมพเอง = ไม่เดินตาม lead)
         if (!a && g.toast) g.toast('วาร์ปไป ' + (NC.MAPS[id].name || id) + ' ไม่ได้ · ' + why);
       } else if (c.kind === 'auto') {
         if (!c.on) { setLoop(false); stopAll('สั่งปิด AUTO'); }   // ปิด AUTO = หยุดทุกอย่าง (ไม่งั้นรอบที่ค้างจะเปิด AUTO กลับเอง)
@@ -341,6 +342,7 @@
     if (!pendingJob || pendingJob.kind !== 'refill') return;
     const P = cfg.potion || {}, items = brewItems(P, pendingJob.which);
     let index = 0, remaining = null, made = 0, short = false;
+    const why = [];   // เหตุผลที่คราฟไม่ได้ (ไว้แจ้งเตือน Discord/มือถือ)
     const nextBrew = () => {
       if (job !== pendingJob) return;
       const NC = W.NC, g = G_(), p = g && g.player;
@@ -364,7 +366,15 @@
           }
           if (!plan || !plan.ok) {
             logj('ข้าม', R.q.name, 'มี', p[R.q.key] | 0, 'เป้า', target, needed <= 0 ? '(ครบเป้าแล้ว)' : '(วัสดุ/เหรียญไม่พอ)', plan || 'ไม่มีแผนคราฟ');
-            if (needed > 0) short = true;
+            if (needed > 0) {
+              short = true;
+              // บอกให้ชัดว่าขาดเหรียญหรือวัสดุ: ดูจากแผนคราฟ 1 ชุด (coins = เหรียญที่ต้องใช้, short = วัสดุที่ขาด)
+              let one = null; try { one = NC.Brew.plan(p, id, 1); } catch (e) { /* ignore */ }
+              const have = p.coins | 0, cost = one && +one.coins || 0, miss = one && +one.short || 0, bits = [];
+              if (cost > have) bits.push('เหรียญไม่พอ (ต้องใช้ ' + cost + ' มี ' + have + ')');
+              if (miss > 0) bits.push('วัสดุไม่พอ (ขาด ' + miss + ' ชิ้น)');
+              why.push(R.q.name + ': ' + (bits.join(', ') || 'วัสดุ/เหรียญไม่พอ'));
+            }
             index++; remaining = null; continue;
           }
           const online = NC.Online && NC.Online.enabled, world = NC.OnlineWorld;
@@ -423,7 +433,7 @@
         }
         if (!(job && (job.parent || (job.ret && job.ret.spot)))) followLead();
         // คราฟไม่ได้สักขวดเพราะวัสดุ/เหรียญไม่พอ → กลับไปฟาร์ม และพักการเช็กยา 30 นาที (กันวิ่งไปแคมป์ซ้ำทุก 5 นาที)
-        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('คราฟยาไม่ได้: วัสดุ/เหรียญไม่พอ → กลับไปฟาร์มต่อ (พักเช็กยา 30 นาที)'); }
+        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('⚠️ คราฟยาไม่ได้ · ' + (why.join(' · ') || 'วัสดุ/เหรียญไม่พอ') + (pendingJob.parent ? ' → ไปขายของต่อ' : ' → กลับไปฟาร์มต่อ') + ' (พักเช็กยา 30 นาที)'); }
         endJob('คราฟยาเสร็จ');
       } catch (e) { endJob('คราฟยาเกิดข้อผิดพลาด: ' + e.message); }
     };
@@ -579,6 +589,19 @@
     const g = G_(); if (toast && g && g.toast) g.toast('Dashboard: ' + t);
   }
   const takeEvents = () => EVQ.splice(0, EVQ.length);
+  // แมพที่วาร์ปได้ (กองไฟติดแล้ว = เคยไปถึง: NC.Econ.state.visited · ค่ายกลางป่าวาร์ปได้เสมอ) พร้อมเลเวลแมพและค่าวาร์ป
+  function warpList() {
+    const NC = W.NC, M = NC && NC.MAPS; if (!M) return null;
+    const vis = (NC.Econ && NC.Econ.state && NC.Econ.state.visited) || {};
+    let costs = {}; try { costs = (NC.OnlineWorld.snap.self.travel || {}).costs || {}; } catch (e) { /* ignore */ }
+    const out = [];
+    for (const id of Object.keys(M)) {
+      if (id !== 'camp' && !vis[id]) continue;
+      const m = M[id] || {}, lv = /Lv\s*(\d+)/.exec(m.lvText || '');
+      out.push({ id, n: String(m.name || id).slice(0, 40), lv: lv ? +lv[1] : 0, c: costs[id] != null ? +costs[id] : null });
+    }
+    return out.sort((a, b) => (a.id === 'camp' ? -1 : b.id === 'camp' ? 1 : a.lv - b.lv || a.n.localeCompare(b.n, 'th'))).slice(0, 200);
+  }
   const spotKey = () => 'ncdash_spot_' + (+W.__ncScreen || 0);
   let srvSpot = null;   // จุดฟาร์มที่โปรแกรมจำไว้ตามชื่อตัวละคร (ใช้เมื่อโปรไฟล์/จอนี้ยังไม่เคยบันทึก)
   function loadSpot() { let s = null; try { s = JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { /* ignore */ } return s || srvSpot; }
@@ -1104,5 +1127,17 @@
   W.__ncdashAuto = setInterval(autoFollow, 1000);
 
   if (W.__ncdashTimer) clearInterval(W.__ncdashTimer);  // วางซ้ำใน Console ได้ ไม่ซ้อนกัน
-  W.__ncdashTimer = setInterval(() => { const d = read(); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
+  // เลเวลอัพ / จ็อบเลเวลอัพ / เปลี่ยนอาชีพ → แจ้งเตือน (ส่งเป็น event ไปให้โปรแกรมส่งต่อ Discord/มือถือ)
+  //  โปรแกรมรุ่นใหม่รับหัวข้อ 'level' (srvFeat) · รุ่นเก่ารับแค่ weight/round/potion → ส่งเป็น 'round' แทน และขึ้นต้นข้อความด้วยเลขเลเวลกันโดนตัวกันซ้ำ
+  let lvPrev = null, srvFeat = [];
+  function lvWatch(d) {
+    if (!d || !d.name || !(d.lv > 0)) return;
+    const now = { name: d.name, lv: d.lv | 0, jl: d.jobLv | 0, jn: String(d.jobName || '') }, was = lvPrev; lvPrev = now;
+    if (!was || was.name !== now.name) return;   // เห็นครั้งแรก/เปลี่ยนตัวละคร = จำไว้เฉย ๆ
+    const k = srvFeat.includes('level') ? 'level' : 'round';
+    if (now.lv > was.lv && now.lv - was.lv <= 20) emit(k, 'Lv ' + now.lv + ' 🎉 เลเวลอัพ (จาก ' + was.lv + ')');
+    if (now.jn && was.jn && now.jn !== was.jn) emit(k, 'อาชีพ ' + now.jn + ' 🧭 เปลี่ยนอาชีพ (จาก ' + was.jn + (now.jl ? ' · Job Lv ' + now.jl : '') + ')');
+    else if (now.jl > was.jl && now.jl - was.jl <= 20) emit(k, 'Job Lv ' + now.jl + ' ⭐ จ็อบเลเวลอัพ ' + now.jn + ' (จาก ' + was.jl + ')');
+  }
+  W.__ncdashTimer = setInterval(() => { const d = read(); lvWatch(d); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && Array.isArray(res.feat)) srvFeat = res.feat; if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
 })();
