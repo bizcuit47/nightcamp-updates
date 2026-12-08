@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Camp Dashboard</title>
+<style>
+:root{--bg:#0f0d17;--bg2:#171424;--panel:#1c1830;--panel2:#241f3d;--line:#322b52;--tx:#efeaff;--dim:#9a93b8;--acc:#9d85ff;--acc2:#6c5ce7;
+  --good:#6fb6ff;--god:#ffc94d;--ok:#4cd98a;--bad:#ff5d73;--warn:#ffb020;--xp:#4fd1b5;--job:#f0a55a;--r:14px}
+@media (prefers-color-scheme:light){:root{--bg:#f3f0fb;--bg2:#e9e4f6;--panel:#ffffff;--panel2:#f5f1ff;--line:#d9d2ea;--tx:#241f33;--dim:#6b6480;--acc:#6c5ce7;--acc2:#5646d1;--good:#1d6fd1;--god:#b87a00;--xp:#1f9d82;--job:#c7771b}}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 500px at 10% -10%,#2a2150 0,transparent 60%),var(--bg);color:var(--tx);font:14px/1.45 system-ui,'Noto Sans Thai',sans-serif;min-height:100vh}
+/* header */
+header{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 18px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0;letter-spacing:.2px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+h1 .hint{font-weight:400}
+.hgroup{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 6px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.hgroup .gl{font-size:11px;color:var(--dim);padding:0 4px;text-transform:uppercase;letter-spacing:.6px}
+.spacer{flex:1}
+/* buttons */
+button,select,input[type=text],input[type=number]{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:6px 11px;font:inherit;transition:border-color .15s,background .15s,transform .05s}
+button{cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--panel2))}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.42;cursor:default}
+input[type=text]:focus,select:focus,input[type=number]:focus{outline:2px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:1px}
+.btn-green{background:linear-gradient(180deg,#34b556,#2a9a47)!important;color:#fff!important;border-color:#2a9a47!important;font-weight:700}
+.btn-green:hover{filter:brightness(1.1)}
+.btn-primary{background:linear-gradient(180deg,var(--acc),var(--acc2))!important;color:#fff!important;border-color:var(--acc2)!important;font-weight:700}
+.btn-danger{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.q{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:20px;text-align:center;color:var(--dim);flex:none}
+.q:hover:not(:disabled){color:#fff;background:var(--acc)}
+/* grid + card */
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;padding:18px}
+.card{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel) 120px);border:1px solid var(--line);border-top:3px solid var(--ok);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;box-shadow:0 6px 22px rgba(0,0,0,.28)}
+.card.off{opacity:.5;border-top-color:var(--dim)}
+.card.dead{border-top-color:var(--bad)}
+.card.looping{border-top-color:#3fb950;box-shadow:0 0 0 1px rgba(63,185,80,.45),0 6px 26px rgba(63,185,80,.14)}
+.top{display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 8px var(--ok)}.off .dot{background:var(--dim);box-shadow:none}
+.lbl{font-size:12px;color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm{font-size:18px;font-weight:800;letter-spacing:.2px}
+.sub{color:var(--dim);font-size:12px;display:flex;justify-content:space-between;gap:8px}
+.meter .hd{display:flex;justify-content:space-between;font-weight:700;font-size:13px}
+.bar{height:9px;background:color-mix(in srgb,var(--line) 70%,transparent);border-radius:99px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.meter .nums{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;margin-top:2px}
+.stats{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.stats span{background:var(--bg2);border:1px solid var(--line);border-radius:99px;padding:2px 10px}
+.stats b{font-weight:700}
+.pot{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;padding:6px 8px;background:var(--bg2);border-radius:10px}.pot b.low{color:var(--bad)}
+.sum{cursor:pointer;font-weight:700;padding:6px 8px;background:var(--bg2);border-radius:10px}
+.sum .g{color:var(--god)}.sum .b{color:var(--good)}
+.items{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:5px;padding-right:2px}
+.it{border-left:3px solid var(--line);background:var(--bg2);border-radius:6px;padding:4px 8px;font-size:12px}
+.it b{font-weight:700}.tag{font-size:10px;background:var(--line);border-radius:5px;padding:0 5px;margin-left:4px;color:var(--tx)}
+.rw{padding-left:8px;font-size:11px}
+.mat{display:flex;justify-content:space-between;font-size:12px}
+.t1{color:var(--good)}.t2{color:var(--god)}.t0{color:var(--dim)}
+.go{display:flex;gap:6px;align-items:center}.go select{flex:1;min-width:0;font-size:12px;padding:4px 8px}
+.go button{font-size:12px;padding:4px 9px}
+/* action groups on card */
+.floop{display:flex;gap:6px;align-items:stretch}
+.floop .fl{flex:1;font-size:14px;padding:9px 12px;border-radius:11px;font-weight:800}
+.agroup{border:1px solid var(--line);border-radius:11px;padding:8px;background:color-mix(in srgb,var(--bg2) 70%,transparent)}
+.agroup .gt{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}.tools button{font-size:12px;padding:5px 9px}
+.status{display:flex;flex-wrap:wrap;gap:4px 10px}
+.chip{font-size:11.5px;color:var(--dim)}
+.chip.alert{color:var(--warn);font-weight:600}
+.chip.busy{color:var(--acc);font-weight:600}
+/* modals */
+.modal{display:none;position:fixed;inset:0;background:#000a;backdrop-filter:blur(3px);z-index:10;align-items:center;justify-content:center}
+.modal.show{display:flex}
+.stbl{width:100%;border-collapse:collapse;margin:6px 0;font-size:13px}.stbl th,.stbl td{padding:4px 8px;border-bottom:1px solid #ffffff1a;text-align:left}.stbl .num{text-align:right;font-variant-numeric:tabular-nums}.stbl tfoot td{border-top:2px solid #ffffff33}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(680px,94vw);max-height:88vh;overflow:auto;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.mbox h3{margin:14px 0 6px;font-size:14px}.frow{display:flex;align-items:center;gap:8px;margin:5px 0;flex-wrap:wrap}
+.frow label{min-width:90px;color:var(--dim);font-size:12px}.frow input[type=number]{width:74px}
+.mhead{position:sticky;top:-16px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel);padding:8px 0;margin:-4px 0 4px}
+.sec{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:var(--bg2)}
+.lst{max-height:160px;overflow:auto;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;margin:4px 0}
+.sell{color:var(--bad)}.dep{color:var(--ok)}
+.empty{padding:70px 16px;text-align:center;color:var(--dim)}
+.info h4{margin:14px 0 4px;font-size:14px}.info p{margin:3px 0;color:var(--dim)}.info ol,.info ul{margin:4px 0 4px 18px;padding:0;color:var(--tx)}.info li{margin:2px 0}
+.info .k{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:0 7px;margin-right:4px;font-size:12px}
+#picker{display:none;position:fixed;inset:0;background:#000a;z-index:10;align-items:center;justify-content:center}
+#picker.show{display:flex}
+#pbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(560px,94vw);max-height:86vh;overflow:auto;padding:16px}
+.prow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.prow input[type=text]{flex:1;min-width:0}
+.hint{color:var(--dim);font-size:12px}
+/* launcher */
+#launcher{padding:10px 18px;border-bottom:1px solid var(--line);display:none;gap:8px;flex-wrap:wrap;align-items:center;background:var(--bg2)}
+#launcher .lc{display:inline-flex;gap:5px;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+#launcher .lc.on{border-color:#3fb950;box-shadow:0 0 0 1px rgba(63,185,80,.35)}
+#launcher select,#launcher input{font-size:12px;padding:4px 7px}
+#launcher.collapsed{display:none!important}
+.led{width:10px;height:10px;border-radius:50%;background:#59607a;box-shadow:inset 0 0 2px rgba(0,0,0,.5);flex:none}
+.led.on{background:#3fb950;box-shadow:0 0 6px 2px rgba(63,185,80,.75);animation:ledp 1.6s ease-in-out infinite}
+@keyframes ledp{50%{opacity:.55;box-shadow:0 0 3px 1px rgba(63,185,80,.5)}}
+@media (max-width:640px){#grid{grid-template-columns:1fr;padding:10px}header{padding:8px 10px}}
+</style>
+</head>
+<body>
+<div id="updBar" style="display:none;background:#1f4f8a;color:#fff;padding:8px 14px;align-items:center;gap:10px;flex-wrap:wrap"></div>
+<header>
+  <h1>⛺ Night Camp <span class="hint" id="status"></span></h1>
+  <div class="hgroup"><button id="btnPick">🖥 เลือก browser (<span id="selCount">0</span>/12)</button><button id="btnTeams">👥 จัดทีม</button><button id="btnStats">📊 สถิติทีม</button><button id="btnSet">⚙ ตั้งค่า</button><button id="btnHelp" title="อธิบายปุ่มทั้งหมด">❓ คู่มือปุ่ม</button><button id="btnUpd" style="display:none" title="อัปเดตแพตช์">🔄 อัปเดต</button><button id="btnLaunch" style="display:none" title="ซ่อน/แสดงแถบเปิดจอเกม">🎮 จอเกม ▾</button></div>
+  <div class="hgroup" title="สั่งทุก browser ที่แสดงอยู่ (ที่ไม่ตายและยังเชื่อมต่อ)"><span class="gl">ทุกจอ</span>
+    <button data-all="loopon" class="btn-green" title="เปิด Full Loop ทุกจอ">🔁 Full Loop ทั้งหมด</button>
+    <button data-info="loop" class="q" title="Full Loop คืออะไร">?</button>
+    <button data-all="loopoff" title="หยุด Full Loop ทุกจอ">⏸ หยุด</button>
+    <button id="autoAllOn" title="เปิดตีอัตโนมัติทุก browser ที่แสดงอยู่">⚔ เปิดตี</button>
+    <button id="autoAllOff" title="ปิดตีอัตโนมัติทุก browser ที่แสดงอยู่">⏹ ปิดตี</button>
+    <button data-all="town">🏘 กลับเมือง</button>
+    <button data-all="stash">📦 เก็บ/ขายของ</button>
+    <button data-all="potion">🧪 คราฟยา</button>
+    <button data-all="spot">🏕 กลับฟาร์ม+ออโต้</button>
+  </div>
+  <span class="spacer"></span>
+  <div class="hgroup"><input type="text" id="q" placeholder="🔎 ค้นหาไอเทม/ออฟชั่น…" size="18"><label class="hint"><input type="checkbox" id="mats"> วัตถุดิบ</label></div>
+</header>
+<div id="launcher" style="display:none"></div>
+<div id="grid"></div>
+<div id="teamsM" class="modal"><div class="mbox" id="tbox"></div></div>
+<div id="statsM" class="modal"><div class="mbox" id="stbx" style="max-width:980px;width:96vw"></div></div>
+<div id="updM" class="modal"><div class="mbox" id="updbox" style="max-width:640px"></div></div>
+<div id="settingsM" class="modal"><div class="mbox" id="sbox"></div></div>
+<div id="infoM" class="modal"><div class="mbox info" id="infobox"></div></div>
+<div id="stashM" class="modal"><div class="mbox" id="stbox"></div></div>
+<div id="picker"><div id="pbox"></div></div>
+
+<script>
+const MAXSEL = 12;
+const TIER = ['ธรรมดา','ดี','เทพ'];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const ls = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+let state = { clients: [], settings: null, defaults: null };
+const cfgOf = () => state.settings || state.defaults || {};
+let sel = ls.get('ncd_sel', {});       // id -> true/false (ผู้ใช้เลือกเอง)
+let openSet = new Set(ls.get('ncd_open', []));
+let prefs = Object.assign({ tier: 0, q: '', mats: false }, ls.get('ncd_prefs', {})); prefs.tier = 0;   // เอาตัวกรองออฟชั่นออก (ใช้กฎใน ⚙ ตั้งค่าแทน)
+const cache = new Map();                // id -> html ล่าสุด (ไม่ re-render ถ้าไม่เปลี่ยน)
+
+function selectedIds() {
+  // id ที่ยังไม่เคยเลือก → เลือกให้อัตโนมัติถ้ายังไม่เกิน 12
+  for (const k of Object.keys(sel)) if (!state.clients.some((c) => c.id === k)) delete sel[k];   // ล้างตัวที่หายไปแล้ว ไม่ให้กินโควตา 12
+  let n = Object.values(sel).filter(Boolean).length;
+  for (const c of state.clients) if (!(c.id in sel) && n < MAXSEL) { sel[c.id] = true; n++; }
+  return state.clients.filter((c) => sel[c.id]).map((c) => c.id);
+}
+
+function meter(title, cls, lv, max, xp, need) {
+  const isMax = max && lv >= max;
+  const pct = isMax ? 100 : need ? Math.min(100, xp / need * 100) : 0;
+  return `<div class="meter"><div class="hd"><span>${title} ${lv}${max ? ' / ' + max : ''}</span><span>${isMax ? 'MAX' : pct.toFixed(1) + '%'}</span></div>
+    <div class="bar"><i style="width:${pct}%;background:var(--${cls})"></i></div>
+    ${isMax ? '' : `<div class="nums"><span>${fmt(xp)} / ${fmt(need)}</span><span>อีก ${fmt(Math.max(0, need - xp))}</span></div>`}</div>`;
+}
+
+function wtMeter(w) {
+  if (!w || !(w.cap > 0)) return '';
+  const at = (cfgOf().round || {}).at || 90, pct = Math.min(100, w.pct), col = w.pct >= at ? 'bad' : w.pct >= at - 20 ? 'job' : 'ok';
+  return `<div class="meter"><div class="hd"><span>🎒 น้ำหนัก</span><span style="${w.pct >= at ? 'color:var(--bad);font-weight:700' : ''}">${w.pct}%</span></div>
+    <div class="bar"><i style="width:${pct}%;background:var(--${col})"></i></div>
+    <div class="nums"><span>${fmt(w.w)} / ${fmt(w.cap)}</span><span>เกณฑ์ ${at}%</span></div></div>`;
+}
+function cardHtml(c) {
+  const d = c.data || {}, online = c.age < 10;
+  const gear = d.gear || [];
+  const god = gear.filter((g) => rowBest(g) === 2).length, good = gear.filter((g) => rowBest(g) === 1).length;
+  const open = openSet.has(c.id);
+  const q = prefs.q.trim().toLowerCase();
+  let list = gear.filter((g) => rowBest(g) >= prefs.tier)
+    .filter((g) => !q || (g.name + ' ' + g.rows.map((r) => r.text).join(' ')).toLowerCase().includes(q))
+    .sort((a, b) => rowBest(b) - rowBest(a) || b.ref - a.ref);
+  const pot = Object.entries(d.potions || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k.replace(/potions?/i, 'P')}:${v}`).join(' ');
+  let h = `<div class="top"><span class="dot"></span><span class="lbl">${esc(c.label || (c.data.screen ? 'จอ ' + c.data.screen : c.id))} · ${online ? 'ออนไลน์' : 'ขาดการเชื่อมต่อ ' + Math.round(c.age) + ' วิ'}</span></div>
+    <div><div class="nm">${esc(d.name)}${d.dead ? ' <span class="tag" style="background:var(--bad);color:#fff">💀 ตาย</span>' : ''}</div><div class="sub"><span>${esc(d.jobName)}</span><span>${esc(d.map)}</span></div></div>
+    ${meter('Level', 'xp', d.lv, d.lvMax, d.xp, d.xpNeed)}
+    ${meter('Job Lv', 'job', d.jobLv, d.jobMax, d.jobXp, d.jobXpNeed)}
+    ${wtMeter(d.wt)}
+    <div class="stats"><span>❤ <b>${fmt(d.hp)}/${fmt(d.maxHp)}</b></span><span>💰 <b>${fmt(d.coins)}</b></span>${pot ? `<span>🧪 <b>${esc(pot)}</b></span>` : ''}<span>🎒 <b>${gear.length}${d.bagCap ? '/' + d.bagCap : ''}</b></span></div>
+    ${potHtml(c)}
+    ${goHtml(c)}
+    ${toolsHtml(c)}
+    <div class="sum" data-open="${esc(c.id)}">${open ? '▼' : '▶'} ไอเทม <span class="g">เทพ ${god}</span> · <span class="b">ดี ${good}</span></div>`;
+  if (open) {
+    h += '<div class="items">';
+    if (!list.length) h += '<div class="hint">ไม่มีไอเทมตามเงื่อนไข</div>';
+    for (const g of list) {
+      const b = rowBest(g), col = b ? `var(--${b === 2 ? 'god' : 'good'})` : 'var(--line)';
+      h += `<div class="it" style="border-left-color:${col}"><b class="t${b}">${esc(g.name)}</b>${g.ref ? `<span class="tag">+${g.ref}</span>` : ''}${g.worn ? '<span class="tag">สวมอยู่</span>' : ''}`;
+      for (const r of g.rows) h += `<div class="rw t${r.t}">• ${esc(r.text)}${r.t ? ` [${TIER[r.t]}]` : ''}</div>`;
+      h += '</div>';
+    }
+    if (prefs.mats) {
+      h += '<div class="hint" style="margin-top:6px">วัตถุดิบ</div>';
+      h += (d.mats || []).map((m) => `<div class="mat"><span>${esc(m.name)}</span><span>${fmt(m.n)}</span></div>`).join('') || '<div class="hint">—</div>';
+    }
+    h += '</div>';
+  }
+  return h;
+}
+
+const POTS = [['potions', 'แดง S'], ['potionsM', 'แดง M'], ['potionsL', 'แดง L'], ['spPotions', 'ฟ้า S'], ['spPotionsM', 'ฟ้า M'], ['spPotionsL', 'ฟ้า L']];
+function potHtml(c) {
+  const pot = c.data.pot; if (!pot) return '';
+  const mn = (cfgOf().potion || {}).min || {};
+  return '<div class="pot">' + POTS.map(([k, l]) => `<span>${l} <b class="${+mn[k] > 0 && pot[k] < +mn[k] ? 'low' : ''}">${pot[k] | 0}</b></span>`).join('') + '</div>';
+}
+function toolsHtml(c) {
+  const d = c.data, live = c.age < 10, off = !live || d.dead || d.job ? 'disabled' : '', id = esc(c.id);
+  const jobName = { refill: 'คราฟยา', stash: 'เก็บของ', round: 'รอบขายของ', death: 'กลับจุดฟาร์ม' };
+  return `<div class="floop"><button data-loop="${id}" data-on="${d.loop ? 0 : 1}" ${!live || (d.dead && !d.loop) ? 'disabled' : ''} class="fl ${d.loop ? 'btn-green' : 'btn-primary'}">${d.loop ? '⏸ Full Loop · กำลังวน (กดเพื่อหยุด)' : '🔁 Full Loop'}</button><button class="q" data-info="loop" title="Full Loop คืออะไร / ทำอะไรบ้าง">?</button></div>
+    <div class="agroup"><div class="gt">ฟาร์ม</div><div class="tools">
+      <button data-auto="${id}" data-on="${d.auto ? 0 : 1}" ${live ? '' : 'disabled'} title="สลับปุ่ม AUTO ตีอัตโนมัติของเกม">⚔ ตีออโต้: <b>${d.auto ? 'เปิด' : 'ปิด'}</b></button>
+      <button data-spot="${id}" ${!live || d.dead ? 'disabled' : ''} title="บันทึกแมพและตำแหน่งที่ยืนอยู่เป็นจุดฟาร์ม (กลับมาที่นี่หลังขายของ/ตาย/คราฟยา)">📍 บันทึกจุดฟาร์ม</button>
+      <button data-gospot="${id}" ${!live || d.dead ? 'disabled' : ''} title="วาร์ป/เดินกลับไปจุดฟาร์มที่บันทึกไว้ แล้วเปิด AUTO ต่อ">🏕 กลับจุดฟาร์ม+ออโต้</button>
+      <button data-camp="${id}" ${!live || d.dead ? 'disabled' : ''} title="หยุดทุกอย่าง (ปิด AUTO/ลูป/งานที่ค้าง) แล้ววาร์ปกลับแคมป์">⛺ กลับค่าย</button></div></div>
+    <div class="agroup"><div class="gt">ยา</div><div class="tools">
+      <button data-refill="${id}" data-which="both" ${off} title="เดินไปคราฟยาแดงและยาฟ้าที่ NPC แล้วกลับจุดฟาร์ม">🍲 คราฟยา</button>
+      <button data-refill="${id}" data-which="red" ${off} title="คราฟเฉพาะยาแดง">🔴 แดง</button>
+      <button data-refill="${id}" data-which="blue" ${off} title="คราฟเฉพาะยาฟ้า">🔵 ฟ้า</button></div></div>
+    <div class="agroup"><div class="gt">ของ</div><div class="tools">
+      <button data-round="${id}" ${off} title="สั่งรอบขายของเต็มรูปแบบ 1 ครั้งตอนนี้: คราฟยา → ซ่อม → เก็บ/ขาย → ขายวัสดุ → กลับจุดฟาร์ม">🎒 ทำครบ 1 รอบ</button>
+      <button data-stash="${id}" ${off} title="ดูรายการและเลือกเก็บของเข้าคลัง/ขายที่ลุงโกโก้เอง">📦 คลัง/ขาย</button></div></div>
+    <div class="status">
+      ${d.job ? `<span class="chip busy">⏳ กำลังทำ: ${jobName[d.job] || esc(d.job)}…</span>` : ''}
+      ${d.spot ? `<span class="chip" title="จุดฟาร์มที่บันทึกไว้">📍 ${esc(d.spot.map)} ${d.spot.x},${d.spot.y}</span>` : '<span class="chip" title="ยังไม่ได้บันทึกจุดฟาร์ม">📍 ยังไม่ได้บันทึกจุดฟาร์ม</span>'}
+      ${d.store ? `<span class="chip">คลัง ${d.store.n}/${d.store.cap}</span>` : ''}
+      ${d.coco === false ? '<span class="chip" title="ลุงโกโก้ไม่อยู่ที่แคมป์ตอนนี้">ลุงโกโก้ไม่อยู่</span>' : ''}
+      ${d.squad ? `<span class="chip">👥 ${esc(d.squad)}</span>` : ''}${d.ch ? `<span class="chip" title="${esc(d.hop || '')}">📡 CH ${esc(d.ch)}${d.hop ? ' · ' + esc(d.hop) : ''}</span>` : ''}
+      ${d.alert && Date.now() - d.alert.ts < 600000 ? `<span class="chip alert">🔔 ${esc(d.alert.t)}</span>` : ''}</div>`;
+}
+
+// ---- กฎเก็บเข้าคลัง (ต้องตรงกับที่ตัวส่งตรวจซ้ำ) ----
+const GRADES = ['⚪ ด้าน', '🟢 เงา', '🔵 วาว', '🟣 แวววาว', '🟡 เจิดจ้า', '🌸 ราตรี'];
+const RARS = ['⚪ ธรรมดา', '🔵 หายาก', '🟣 มหากาพย์', '🟡 ตำนาน'];
+const OPTS = { 1: '🔵 ดี ขึ้นไป', 2: '🟡 เทพ' };
+const SCORES = [[-1, '— ไม่ใช้ —'], [75, '🔵 75 ดี ขึ้นไป'], [90, '🟣 90 เยี่ยม ขึ้นไป'], [99, '🟡 99 หาได้ยาก']];   // ตามแถบคะแนนชิ้นของเกม (NC.ItemScore)
+const LUCKS = ['🔴 บ๊วย', '⚪ กลาง', '🟢 ท็อป'];
+function decide(g, S) {
+  if (g.worn || g.locked || g.rar < 0) return 'keep';                    // ใส่อยู่ / ล็อก / แฟชั่น ไม่แตะ
+  const R = (g.slot === 'weapon' ? S.weapon : S.other) || {};
+  const hit = (R.grade >= 0 && g.grade >= R.grade) || (R.rarity >= 0 && g.rar >= R.rarity) || (R.opt >= 0 && g.best >= R.opt) || (R.score >= 0 && g.sc >= R.score) || (R.luck >= 0 && g.luck >= R.luck);
+  if (hit) return 'deposit';
+  if (g.slot === 'weapon' && S.sellWeapons && !(g.ref > 0)) return 'sell';
+  return 'keep';
+}
+const gname = (g) => `${g.name}${g.ref ? ' +' + g.ref : ''} <span class="hint">[${RARS[g.rar].slice(2)} · ขัด${GRADES[g.grade].slice(2)}${g.best ? ' · ออฟชั่น' + (g.best === 2 ? 'เทพ' : 'ดี') : ''}${g.sc >= 0 ? ' · คะแนน ' + g.sc : ''}${g.luck >= 0 ? ' · โชค' + LUCKS[g.luck].slice(2) : ''}]</span>`;
+
+function openStash(id) {
+  const c = state.clients.find((x) => x.id === id); if (!c) return;
+  const S = (cfgOf().stash) || {}, gear = c.data.gear || [];
+  const dep = [], sell = [];
+  for (const g of gear) { const r = decide(g, S); if (r === 'deposit') dep.push(g); else if (r === 'sell') sell.push(g); }
+  const room = c.data.store ? c.data.store.cap - c.data.store.n : null;
+  const list = (a, cls) => `<div class="lst ${cls}">${a.length ? a.map((g) => `<div>${gname(g)}</div>`).join('') : '<span class="hint">—</span>'}</div>`;
+  $('#stbox').innerHTML = `<div style="display:flex;justify-content:space-between"><b>📦 ${esc(c.data.name)} — เก็บเข้าคลัง / ขาย</b><button data-close="stashM">ปิด</button></div>
+    <p class="hint">รายการนี้คำนวณจากกฎใน ⚙ ตั้งค่า ตัวละครจะเดินไปหาลุงโกโก้ (ต้องอยู่ที่แคมป์) แล้วเก็บ/ขายตามรายการนี้ ชิ้นที่ใส่อยู่ ล็อก หรือตีบวกจะไม่ถูกขาย</p>
+    <h3 class="dep">เก็บเข้าคลัง (${dep.length})${room != null ? ` · คลังว่าง ${room}` : ''}</h3>${list(dep, 'dep')}
+    <h3 class="sell">ขายทิ้ง (${sell.length}) ${S.sellWeapons ? '' : '<span class="hint">— ปิดอยู่ใน ตั้งค่า</span>'}</h3>${list(sell, 'sell')}
+    <div class="frow"><button id="stashGo" data-stashgo="${esc(id)}" ${!dep.length && !sell.length ? 'disabled' : ''}>ยืนยัน: เก็บ ${dep.length} · ขาย ${sell.length}</button>
+    <span class="hint">การขายย้อนกลับไม่ได้</span></div>`;
+  $('#stashM').classList.add('show');
+  $('#stashM')._plan = { id, deposit: dep.map((g) => g.u), sell: sell.map((g) => g.u) };
+}
+
+// ---- ตั้งค่า ----
+const selHtml = (id, opts, v, extra = '') => `<select id="${id}" ${extra}>${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const levelOpts = (arr) => [[-1, '— ไม่ใช้ —'], ...arr.map((l, i) => [i, l + ' ขึ้นไป'])];
+// ---- ทีม (จัดปาร์ตี้อัตโนมัติ) ----
+const TEAM_MAX = 5;   // ปาร์ตี้ในเกมสูงสุด 5 คน (รวมหัวตี้)
+const squadCfg = () => { const C = cfgOf(); return C.squad && Array.isArray(C.squad.teams) ? C.squad : { enabled: false, teams: [] }; };
+function saveSquad(Q) {
+  state.settings = Object.assign({}, cfgOf(), { squad: Q });
+  return fetch('/api/settings', { method: 'POST', body: JSON.stringify({ settings: state.settings }) }).then(() => { cache.clear(); render(); });
+}
+function openTeams() {
+  const Q = squadCfg(), live = state.clients.filter((c) => c.data && c.data.name).map((c) => c.data.name);
+  const used = new Set(Q.teams.flatMap((t) => t.members));
+  const free = [...new Set(live)].filter((n) => !used.has(n));
+  const teamHtml = (t, i) => `<div class="sec" data-ti="${i}">
+    <div class="frow"><input data-tname="${i}" value="${esc(t.name)}" style="width:140px"><span class="hint">${t.members.length}/${TEAM_MAX} คน</span>
+      <button data-tdel="${i}" class="btn-red">ลบทีม</button></div>
+    <div class="frow">${t.members.map((n) => `<span class="chip ${n === t.leader ? 'busy' : ''}">${n === t.leader ? '👑 ' : ''}${esc(n)}${live.includes(n) ? '' : ' (ออฟไลน์)'}
+        <a href="#" data-tlead="${i}|${esc(n)}" title="ตั้งเป็นหัวตี้">👑</a> <a href="#" data-trm="${i}|${esc(n)}" title="เอาออก">✕</a></span>`).join('') || '<span class="hint">ยังไม่มีสมาชิก</span>'}</div>
+    <div class="frow"><label style="min-width:80px">👑 หัวหน้า</label><select data-tleader="${i}">${t.members.length ? '' : '<option value="">— เพิ่มสมาชิกก่อน —</option>'}${t.members.map((n) => `<option ${n === t.leader ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+    <div class="frow">${t.members.length >= TEAM_MAX ? '<span class="hint">ทีมเต็มแล้ว</span>' : `<select data-tadd="${i}"><option value="">+ เพิ่มการ์ด…</option>${free.map((n) => `<option>${esc(n)}</option>`).join('')}</select>`}</div></div>`;
+  $('#tbox').innerHTML = `<div class="mhead"><b>👥 จัดทีม</b><span><button data-close="teamsM">ปิด</button></span></div>
+    <div class="frow"><label><input type="checkbox" id="t_enabled" ${Q.enabled ? 'checked' : ''}> เปิดใช้ — หัวตี้ชวนเอง ลูกทีมรับเอง</label></div>
+    <div class="hint">เพิ่มการ์ดตามชื่อตัวละครเข้าทีม แล้วกด 👑 เลือกหัวตี้ · ระบบชวนตามชื่อในทีมนี้ และรับเฉพาะคำชวนจากหัวตี้ทีมเดียวกัน · ต้องอยู่แชนแนลเดียวกัน · เกมรับได้สูงสุด ${TEAM_MAX} คนต่อปาร์ตี้ (ถ้าต้องการ 6 คน ให้แบ่งเป็น 2 ทีม)</div>
+    ${Q.teams.map(teamHtml).join('')}
+    <div class="frow"><button id="t_new" class="btn-green">+ สร้างทีม</button></div>`;
+  $('#teamsM').classList.add('show');
+}
+// ---------- สถิติทีม: เงินรวมของทีม + เงินของแต่ละตัวจากการฟาร์ม + รูนที่ได้ ----------
+const fmtN = (n) => Math.round(n || 0).toLocaleString('en-US');
+const SPEND_N = { warp: 'วาร์ป', craft: 'คราฟยา', repair: 'ซ่อม/ซื้อ', other: 'อื่นๆ', wait: 'รอจัดประเภท' };
+const spendTxt = (sp) => Object.keys(SPEND_N).filter((k) => (sp || {})[k] > 0).map((k) => SPEND_N[k] + ' ' + fmtN(sp[k])).join(' · ') || '-';
+const fmtDur = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที' : m + ' นาที'; };
+function statsHtml() {
+  const Q = squadCfg(), live = state.clients.filter((c) => c.data && c.data.name && c.data.stats);
+  const groups = Q.teams.map((t) => ({ name: t.name, rows: live.filter((c) => t.members.includes(c.data.name)) }));
+  const inTeam = new Set(Q.teams.flatMap((t) => t.members));
+  const solo = live.filter((c) => !inTeam.has(c.data.name)); if (solo.length) groups.push({ name: 'ไม่ได้อยู่ในทีม', rows: solo });
+  const now = Date.now();
+  const one = (g, gi) => {
+    if (!g.rows.length) return '';
+    const rows = g.rows.slice().sort((a, b) => (b.data.stats.cin || 0) - (a.data.stats.cin || 0));
+    const t0 = Math.min(...rows.map((c) => c.data.stats.t0 || now)), hrs = Math.max((now - t0) / 3600000, 1 / 60);
+    const sum = (k) => rows.reduce((s, c) => s + (c.data.stats[k] || 0), 0);
+    const cin = sum('cin'), cout = sum('cout'), tsp = {}; for (const c of rows) for (const [k, v] of Object.entries(c.data.stats.spend || {})) tsp[k] = (tsp[k] || 0) + v;
+    const runes = {}; for (const c of rows) for (const r of c.data.stats.runes || []) { const R = runes[r.name] = runes[r.name] || { n: 0, who: [] }; R.n += r.n; R.who.push(esc(c.data.name) + (r.n > 1 ? ' ×' + r.n : '')); }
+    const runeList = Object.keys(runes).sort().map((k) => `<span class="chip">💠 ${esc(k)} ×${runes[k].n} <span class="hint">(${runes[k].who.join(', ')})</span></span>`).join(' ') || '<span class="hint">ยังไม่ได้รูน</span>';
+    const tr = (c) => { const S = c.data.stats, h = Math.max((now - (S.t0 || now)) / 3600000, 1 / 60);
+      return `<tr><td>จอ ${c.data.screen || '-'} · <b>${esc(c.data.name)}</b></td><td class="num"><b>${fmtN(S.cin)}</b></td><td class="num">${fmtN(S.cout)}<div class="hint">${spendTxt(S.spend)}</div></td><td class="num"><b>${fmtN(S.cin - S.cout)}</b></td><td class="num">${fmtN(S.cin / h)}</td><td class="num">${fmtN(S.kills)}</td><td class="num">${fmtN(S.xp)}</td><td class="num">${fmtN(S.jxp)}</td><td class="hint">${fmtDur(now - (S.t0 || now))}</td></tr>`; };
+    return `<div class="sec"><div class="frow"><b style="font-size:16px">👥 ${esc(g.name)}</b>
+        <span class="chip ok">💰 เงินรวมทีม ${fmtN(cin)}</span><span class="chip">จ่าย ${fmtN(cout)}</span><span class="chip ok">สุทธิ ${fmtN(cin - cout)}</span><span class="chip">${fmtN(cin / hrs)} / ชม.</span>
+        <span class="hint">ตั้งแต่ ${new Date(t0).toLocaleString('th-TH', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} (ผ่านมา ${fmtDur(now - t0)})</span>
+        <button data-sreset="${rows.map((c) => c.id).join(',')}">เริ่มนับทีมนี้ใหม่</button></div>
+      <table class="stbl"><thead><tr><th>ตัวละคร</th><th>เงินที่ได้</th><th>ค่าใช้จ่าย</th><th>สุทธิ</th><th>เงิน/ชม.</th><th>มอน</th><th>EXP</th><th>Job EXP</th><th>นับมา</th></tr></thead>
+      <tbody>${rows.map(tr).join('')}</tbody>
+      <tfoot><tr><td><b>รวม</b></td><td class="num"><b>${fmtN(cin)}</b></td><td class="num">${fmtN(cout)}<div class="hint">${spendTxt(tsp)}</div></td><td class="num"><b>${fmtN(cin - cout)}</b></td><td class="num">${fmtN(cin / hrs)}</td><td class="num">${fmtN(sum('kills'))}</td><td class="num">${fmtN(sum('xp'))}</td><td class="num">${fmtN(sum('jxp'))}</td><td></td></tr></tfoot></table>
+      <div class="frow"><b>รูนที่ได้</b> ${runeList}</div></div>`;
+  };
+  return `<div class="mhead"><b>📊 สถิติทีม</b><span><button data-sreset="${live.map((c) => c.id).join(',')}">เริ่มนับใหม่ทุกจอ</button> <button data-close="statsM">ปิด</button></span></div>
+    <div class="hint">เงินที่ได้ = เงินที่เพิ่มขึ้นทั้งหมด (ขายของ/เก็บได้) · ค่าใช้จ่าย = ทุกครั้งที่เงินลด แยกเป็น วาร์ป / คราฟยา / ซ่อม-ซื้อ / อื่นๆ · สุทธิ = เงินที่ได้ − ค่าใช้จ่าย (วัตถุดิบที่ใช้คราฟยาไม่ใช่เงิน จึงไม่ถูกนับ) · นับตั้งแต่กดเริ่มนับ (อยู่ข้ามการรีโหลดหน้าเกม)</div>
+    ${groups.map(one).join('') || '<div class="hint">ยังไม่มีข้อมูลสถิติ (รอตัวส่งรุ่นใหม่รายงานเข้ามา)</div>'}`;
+}
+function openStats() { $('#stbx').innerHTML = statsHtml(); $('#statsM').classList.add('show'); }
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.id === 'btnStats') return openStats();
+  if (t.dataset && t.dataset.sreset !== undefined) {
+    const ids = t.dataset.sreset.split(',').filter(Boolean); if (!ids.length || !confirm('เริ่มนับสถิติใหม่ ' + ids.length + ' จอ?')) return;
+    for (const id of ids) post('/api/cmd', { id, cmd: { kind: 'statreset' } });
+    t.textContent = '✓ ส่งแล้ว';
+  }
+});
+function teamEdit(fn) { const Q = JSON.parse(JSON.stringify(squadCfg())); fn(Q); saveSquad(Q).then(openTeams); }
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.id === 'btnTeams') return openTeams();
+  if (t.id === 't_new') return teamEdit((Q) => Q.teams.push({ id: 't' + Date.now().toString(36), name: 'ทีม ' + (Q.teams.length + 1), leader: '', members: [] }));
+  if (t.dataset && t.dataset.tdel !== undefined) { if (confirm('ลบทีมนี้?')) teamEdit((Q) => Q.teams.splice(+t.dataset.tdel, 1)); return; }
+  if (t.dataset && (t.dataset.tlead || t.dataset.trm)) {
+    e.preventDefault();
+    const [i, n] = (t.dataset.tlead || t.dataset.trm).split('|');
+    teamEdit((Q) => { const T = Q.teams[+i]; if (!T) return;
+      if (t.dataset.tlead) T.leader = n; else { T.members = T.members.filter((x) => x !== n); if (T.leader === n) T.leader = T.members[0] || ''; } });
+  }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 't_enabled') return teamEdit((Q) => { Q.enabled = t.checked; });
+  if (t.dataset && t.dataset.tleader !== undefined) return teamEdit((Q) => { const T = Q.teams[+t.dataset.tleader]; if (T && T.members.includes(t.value)) T.leader = t.value; });
+  if (t.dataset && t.dataset.tname !== undefined) return teamEdit((Q) => { Q.teams[+t.dataset.tname].name = t.value.slice(0, 20) || 'ทีม'; });
+  if (t.dataset && t.dataset.tadd !== undefined && t.value) teamEdit((Q) => { const T = Q.teams[+t.dataset.tadd]; if (T.members.length < TEAM_MAX && !Q.teams.some((x) => x.members.includes(t.value))) { T.members.push(t.value); if (!T.leader) T.leader = t.value; const lc = state.clients.find((c) => c.data && c.data.name === t.value); T.screens = T.screens || {}; if (lc && lc.data.screen) T.screens[t.value] = lc.data.screen; } });
+});
+// ---- อัปเดตแพตช์ (เฉพาะในโปรแกรม desktop · ผู้ใช้กดเอง) ----
+let updLast = null, updHide = 0;
+const vName = (label, v) => (label ? 'v' + label + (v ? ' · ' + vTxt(v) : '') : vTxt(v));
+const vTxt = (v) => { v = String(v || 0); return v.length === 12 ? `${v.slice(6, 8)}/${v.slice(4, 6)}/${v.slice(0, 4)} ${v.slice(8, 10)}:${v.slice(10)}` : (v === '0' ? 'รุ่นที่ติดตั้ง' : v); };
+function updBar(U) {
+  const bar = $('#updBar'); if (!bar) return;
+  const show = U && U.available && !(U.latest && U.latest.v === updHide);
+  bar.style.display = show ? 'flex' : 'none';
+  if (show) bar.innerHTML = `<b>🔄 มีอัปเดตใหม่ ${esc(U.latest.label ? 'v' + U.latest.label : vTxt(U.latest.v))}</b><span>${esc((U.latest.notes || '').split('\n')[0]).slice(0, 120)}</span>
+    <button id="updMore">ดูรายละเอียด / อัปเดต</button><button id="updLater">ภายหลัง</button>`;
+}
+async function updRefresh() {
+  if (!window.ncApp || !window.ncApp.update) return null;
+  const U = updLast = await window.ncApp.update(), b = $('#btnUpd');
+  b.style.display = '';   // แสดงเสมอในโปรแกรม (ยังไม่ได้ตั้งที่อยู่อัปเดต → กดแล้วบอกเหตุผล)
+  if (!U.enabled) { b.textContent = '🔄 อัปเดต'; b.style.background = ''; updBar(null); return U; } b.textContent = U.available ? '🔄 มีอัปเดต' : '🔄 อัปเดต';
+  b.style.background = U.available ? '#1f6feb' : '';
+  updBar(U); return U;
+}
+async function openUpd(force) {
+  if (!window.ncApp || !window.ncApp.update) return;
+  let U = force ? await window.ncApp.updateCheck() : await updRefresh(); updLast = U;
+  updBar(U);
+  const L = U.latest;
+  $('#updbox').innerHTML = `<div class="mhead"><b>🔄 อัปเดตแพตช์</b><span><button data-close="updM">ปิด</button></span></div>
+    <div class="sec"><div class="frow"><label>รุ่นที่ใช้อยู่</label>${esc(U.currentLabel ? 'v' + U.currentLabel : vTxt(U.current))}${U.patched ? ' <span class="hint">(แพตช์)</span>' : ''}</div>
+    <div class="frow"><label>รุ่นล่าสุด</label>${L ? esc(vName(L.label, L.v)) : '-'}${U.checkedAt ? ` <span class="hint">เช็กเมื่อ ${new Date(U.checkedAt).toLocaleTimeString('th-TH')}</span>` : ''}</div>
+    ${U.error ? `<div class="frow" style="color:#e05555">${esc(U.error)}</div>` : ''}
+    ${L && U.available ? `<div class="sec"><b>มีอะไรใหม่</b><pre style="white-space:pre-wrap;margin:6px 0">${esc(L.notes || '-')}</pre></div>
+      ${L.needApp ? `<p style="color:#e0a72e">แพตช์นี้ต้องใช้โปรแกรมรุ่น ${esc(L.minApp)} ขึ้นไป · โหลดตัวติดตั้งใหม่ก่อน</p>` : `<div class="frow"><button id="updGo" class="btn-green">อัปเดตตอนนี้</button><span class="hint">ทุกจอเกมจะรีโหลดและเข้าเกมใหม่เอง (ประมาณ 1 นาที)</span></div>`}`
+      : '<p class="hint">ใช้รุ่นล่าสุดอยู่แล้ว</p>'}
+    <div class="frow"><button id="updCheck">เช็กอัปเดตตอนนี้</button>${U.patched ? '<button id="updBack">ย้อนกลับไปรุ่นที่ติดตั้ง</button>' : ''}<span class="hint" id="updMsg"></span></div></div>`;
+  $('#updM').classList.add('show');
+}
+async function doUpd() {
+  const b = $('#updGo'); if (b) { b.disabled = true; b.textContent = 'กำลังอัปเดต…'; }
+  const r = await window.ncApp.updateApply();
+  if (!r.ok) { $('#updMsg').textContent = '❌ ' + (r.why || r.error || 'อัปเดตไม่สำเร็จ'); if (b) { b.disabled = false; b.textContent = 'อัปเดตตอนนี้'; } }
+  else $('#updMsg').textContent = '✅ อัปเดตแล้ว กำลังรีโหลด…';
+}
+async function backUpd() {
+  if (!confirm('ย้อนกลับไปใช้ไฟล์รุ่นที่ติดตั้งมากับโปรแกรม? ทุกจอเกมจะรีโหลด')) return;
+  await window.ncApp.updateRollback();
+}
+setTimeout(updRefresh, 800); setInterval(updRefresh, 300000);
+
+// ชื่อตัวละครสำหรับตั้งยาแยกตัว: ที่ออนไลน์อยู่ + ที่เคยตั้งไว้
+const potCharNames = (P) => [...new Set([...state.clients.map((c) => c.data && c.data.name).filter(Boolean), ...Object.keys((P && P.chars) || {})])].sort();
+function readPotChars() {
+  const out = {};
+  document.querySelectorAll('[data-pchar]').forEach((row, i) => {
+    const nm = row.dataset.pchar, v = (id) => { const x = $('#' + id) && $('#' + id).value; return x === 'on' ? true : x === 'off' ? false : undefined; };
+    const r = v('pc_red_' + i), b = v('pc_blue_' + i), o = {};
+    if (r !== undefined) o.red = r; if (b !== undefined) o.blue = b;
+    if (Object.keys(o).length) out[nm] = o;
+  });
+  return out;
+}
+function openSettings() {
+  const C = cfgOf(), P = C.potion || {}, S = C.stash || {}, mn = P.min || {}, RD = C.round || {};
+  const brewOpts = (col) => [['', '— ไม่ต้ม —'], ...[['', 'เล็ก (S)'], ['_m', 'กลาง (M)'], ['_l', 'ใหญ่ (L)']].map(([sf, l]) => [col + sf, l])];
+  const stashRow = (key, title) => { const R = S[key] || {}; return `<div class="sec"><b>${title}</b>
+    <div class="frow"><label>เกรดขัด</label>${selHtml('s_' + key + '_grade', levelOpts(GRADES), R.grade ?? -1)}</div>
+    <div class="frow"><label>ระดับไอเทม</label>${selHtml('s_' + key + '_rarity', levelOpts(RARS), R.rarity ?? -1)}</div>
+    <div class="frow"><label>ออฟชั่น</label>${selHtml('s_' + key + '_opt', [[-1, '— ไม่ใช้ —'], [1, OPTS[1]], [2, OPTS[2]]], R.opt ?? -1)}</div>
+    <div class="frow"><label>คะแนนชิ้น</label>${selHtml('s_' + key + '_score', SCORES, R.score ?? -1)}</div>
+    <div class="frow"><label>โชค</label>${selHtml('s_' + key + '_luck', [[-1, '— ไม่ใช้ —'], [1, LUCKS[1] + ' ขึ้นไป'], [2, LUCKS[2]]], R.luck ?? -1)}</div></div>`; };
+  $('#sbox').innerHTML = `<div class="mhead"><b>⚙ ตั้งค่า (ใช้กับทุก browser)</b><span><button id="setSave" class="btn-green">บันทึก</button> <button data-close="settingsM">ปิด</button></span></div>
+    <h3>🧪 เช็กยาแล้วไปคราฟอัตโนมัติ</h3><div class="sec">
+    <div class="frow"><label><input type="checkbox" id="p_enabled" ${P.enabled ? 'checked' : ''}> เปิดใช้</label><span class="hint">เช็กทุก 5 นาที ถ้าต่ำกว่าค่าที่ตั้ง จะเดินไปคราฟเอง</span></div>
+    <div class="frow"><label>คราฟที่</label>${selHtml('p_place', [['bear', 'ป้าหมีหม้อดำ (แม่ครัว)'], ['coco', 'ลุงโกโก้ (ร้านค้า)']], P.place || 'bear')}</div>
+    <div class="sec"><b>🔴 ยาแดง</b>
+      <div class="frow"><label><input type="checkbox" id="p_redOn" ${P.redOn !== false ? 'checked' : ''}> <b>คราฟยาแดง</b></label><label>ขนาดที่ต้ม</label>${selHtml('p_red', brewOpts('red'), P.red ?? 'red_m')}
+        <label>ต้มให้ถึง</label><input type="number" id="p_redTarget" min="10" step="10" value="${P.redTarget ?? P.target ?? 100}"><span class="hint">ขวด</span></div>
+      <div class="frow"><span class="hint">ไปคราฟเมื่อเหลือต่ำกว่า (0 = ไม่เช็ก)</span>${[['potions', 'S'], ['potionsM', 'M'], ['potionsL', 'L']].map(([k, l]) => `<label style="min-width:0">${l}</label><input type="number" min="0" id="m_${k}" value="${mn[k] ?? 0}">`).join('')}</div></div>
+    <div class="sec"><b>🔵 ยาฟ้า</b>
+      <div class="frow"><label><input type="checkbox" id="p_blueOn" ${P.blueOn !== false ? 'checked' : ''}> <b>คราฟยาฟ้า</b></label><label>ขนาดที่ต้ม</label>${selHtml('p_blue', brewOpts('blue'), P.blue ?? 'blue_m')}
+        <label>ต้มให้ถึง</label><input type="number" id="p_blueTarget" min="10" step="10" value="${P.blueTarget ?? P.target ?? 100}"><span class="hint">ขวด</span></div>
+      <div class="frow"><span class="hint">ไปคราฟเมื่อเหลือต่ำกว่า (0 = ไม่เช็ก)</span>${[['spPotions', 'S'], ['spPotionsM', 'M'], ['spPotionsL', 'L']].map(([k, l]) => `<label style="min-width:0">${l}</label><input type="number" min="0" id="m_${k}" value="${mn[k] ?? 0}">`).join('')}</div></div>
+    <div class="sec"><b>👤 แยกรายตัวละคร</b> <span class="hint">ตัวไหนไม่ต้องใช้ยา (เช่น สายตีธรรมดาไม่ใช้ยาฟ้า) ตั้งเป็น "ไม่คราฟ" เฉพาะตัวนั้น · "ตามค่าหลัก" = ใช้ติ๊กด้านบน</span>
+      ${potCharNames(P).map((nm, i) => { const C = (P.chars || {})[nm] || {}, o = (v) => (v === true ? 'on' : v === false ? 'off' : ''), opts = [['', 'ตามค่าหลัก'], ['on', 'คราฟ'], ['off', 'ไม่คราฟ']];
+        return `<div class="frow" data-pchar="${esc(nm)}"><label style="min-width:130px">${esc(nm)}</label><span>🔴</span>${selHtml('pc_red_' + i, opts, o(C.red))}<span>🔵</span>${selHtml('pc_blue_' + i, opts, o(C.blue))}</div>`; }).join('') || '<div class="hint">ยังไม่มีตัวละครออนไลน์</div>'}</div>
+    <div class="frow"><span class="hint">ไม่ติ๊กสีไหน = ไม่คราฟ/ไม่เสียเงินกับยาสีนั้นเลย ทั้งตอนยาใกล้หมดและรอบขายของ (เช่น สายตีธรรมดาไม่ใช้มานา → เอาติ๊ก "คราฟยาฟ้า" ออก) · ต้มทีละ 10 ขวด · ปุ่ม 🔴/🔵 ในการ์ดสั่งคราฟแยกสีได้</span></div></div>
+    <h3>☠ ตายแล้ว</h3><div class="sec">
+    <div class="frow"><label><input type="checkbox" id="d_enabled" ${(C.death || {}).enabled ? 'checked' : ''}> ตายแล้วกลับเมืองเอง (กดปุ่มฟื้นให้ถ้าค้าง) และวาร์ปกลับมาฟาร์มที่เดิม</label></div>
+    <div class="frow"><label><input type="checkbox" id="d_autoOn" ${(C.death || {}).autoOn !== false ? 'checked' : ''}> เปิด AUTO ต่อ (ถ้าเปิดอยู่ก่อนตาย)</label></div>
+    <div class="frow"><span class="hint">ที่เดิม = จุดที่กด 📍 บันทึกไว้ ถ้าไม่ได้บันทึกใช้ตำแหน่งล่าสุดก่อนตาย · ตายเกิน 3 ครั้งใน 15 นาทีจะหยุดกลับเองและแจ้งเตือน · เปิดข้อนี้แล้วจะไม่เดินไปหา lead หลังฟื้น</span></div></div>
+    <div class="frow"><label><input type="checkbox" id="c_ret" ${C.returnToLead !== false ? 'checked' : ''}> ทำเสร็จแล้วเดินกลับไปหา lead ปาร์ตี้</label></div>
+    <h3>🎒 น้ำหนักถึงเกณฑ์ → กลับไปขายของ</h3><div class="sec">
+    <div class="frow"><label><input type="checkbox" id="r_enabled" ${RD.enabled ? 'checked' : ''}> เปิดใช้</label><span class="hint">เมื่อเกมขึ้นหน้าต่าง "AUTO หยุด · ของหนัก" หรือน้ำหนักถึงเกณฑ์</span></div>
+    <div class="frow"><label>เกณฑ์น้ำหนัก</label><input type="number" id="r_at" min="50" max="100" value="${RD.at ?? 90}"><span class="hint">%</span>
+      <label>โหมด</label>${selHtml('r_mode', [['notify', 'แจ้งเตือนอย่างเดียว'], ['auto', 'เดินไปขายเอง']], RD.mode || 'notify')}</div>
+    <div class="frow"><label><input type="checkbox" id="r_repair" ${RD.repair !== false ? 'checked' : ''}> ซ่อมของทั้งหมดที่ป๋าหมูหริ่งด้วย</label></div>
+    <div class="frow"><label><input type="checkbox" id="r_potions" ${RD.potionsFirst !== false ? 'checked' : ''}> คราฟยาก่อนเสมอ</label>
+      <label><input type="checkbox" id="r_mats" ${RD.sellMats !== false ? 'checked' : ''}> ขายวัสดุทั้งหมดด้วย (ไม่แตะชิ้นส่วนมีค่า/ของผูกบัญชี)</label></div>
+    <div class="frow"><label><input type="checkbox" id="r_resume" ${RD.resume !== false ? 'checked' : ''}> ทำเสร็จแล้วกลับจุดฟาร์ม</label>
+      <label><input type="checkbox" id="r_autoOn" ${RD.autoOn !== false ? 'checked' : ''}> เปิด AUTO ต่อ (ถ้าเปิดอยู่ก่อนออกมา)</label></div>
+    <div class="frow"><span class="hint">รอบนี้ใช้กฎเก็บเข้าคลัง/ขายด้านล่างด้วย · กดปุ่ม 📍 บันทึกจุดฟาร์ม ในการ์ด ถ้าไม่ได้บันทึกจะกลับตำแหน่งที่ออกมา</span></div></div>
+    <h3>📱 แจ้งเตือนเข้ามือถือ</h3><div class="sec" id="notifyBox"><span class="hint">กำลังโหลด…</span></div>
+    <h3>📡 ย้ายแชแนลเมื่อคนแย่งฟาร์ม</h3><div class="sec">
+    <div class="frow"><label><input type="checkbox" id="h_enabled" ${(C.hop || {}).enabled ? 'checked' : ''}> เปิดใช้</label>
+      <label>เมื่อมีคนอื่น</label>${selHtml('h_people', [[1, '1 คน'], [2, '2 คน'], [3, '3 คน'], [4, '4 คน']], (C.hop || {}).people ?? 2)}
+      <label>นานต่อเนื่อง</label>${selHtml('h_secs', [[30, '30 วิ'], [60, '60 วิ'], [120, '2 นาที'], [300, '5 นาที']], (C.hop || {}).secs ?? 60)}</div>
+    <div class="frow"><span class="hint">นับผู้เล่นอื่นในรัศมี 700 รอบจุดฟาร์มหรือรอบตัว (ไม่นับตัวละครของเรา) · เลือก CH กลุ่มเลเวลเดียวกันที่คนน้อยกว่าอย่างน้อย 2 คน · วาร์ปแคมป์ → ย้าย CH → กลับจุดฟาร์ม เปิด AUTO ต่อ · ย้ายแล้วพัก 10 นาที · ทีม: หัวตี้ตัดสินใจ ลูกทีมย้ายตามไป CH เดียวกัน</span></div></div>
+    <h3>📦 กฎเก็บเข้าคลัง (ลุงโกโก้)</h3><p class="hint">เก็บเข้าคลังถ้าเข้าเงื่อนไข "ข้อใดข้อหนึ่ง" · แยกอาวุธ / ไม่ใช่อาวุธ</p>
+    ${stashRow('weapon', '⚔ อาวุธ')}${stashRow('other', '🛡 ไม่ใช่อาวุธ (เกราะ หมวก ฯลฯ)')}
+    <div class="frow"><label><input type="checkbox" id="s_sell" ${S.sellWeapons ? 'checked' : ''}> ขายอาวุธที่เหลือ (ไม่เข้ากฎเก็บ) ทิ้ง — ข้ามชิ้นที่ตีบวก/ล็อก/ใส่อยู่</label></div>
+    `;
+  $('#settingsM').classList.add('show');
+  loadNotify();
+}
+function saveSettings() {
+  const n = (id) => +$('#' + id).value, st = (k) => ({ grade: n('s_' + k + '_grade'), rarity: n('s_' + k + '_rarity'), opt: n('s_' + k + '_opt'), score: n('s_' + k + '_score'), luck: n('s_' + k + '_luck') });
+  const min = {}; for (const [k] of POTS) min[k] = Math.max(0, n('m_' + k) | 0);
+  const next = { potion: { enabled: $('#p_enabled').checked, place: $('#p_place').value, red: $('#p_red').value, blue: $('#p_blue').value, target: Math.max(10, n('p_redTarget') | 0), redOn: $('#p_redOn').checked, blueOn: $('#p_blueOn').checked, redTarget: Math.max(10, n('p_redTarget') | 0), blueTarget: Math.max(10, n('p_blueTarget') | 0), min, chars: readPotChars() },
+    death: { enabled: $('#d_enabled').checked, autoOn: $('#d_autoOn').checked },
+    returnToLead: $('#c_ret').checked,
+    round: { enabled: $('#r_enabled').checked, at: Math.max(50, Math.min(100, n('r_at') | 0 || 90)), mode: $('#r_mode').value, repair: $('#r_repair').checked, potionsFirst: $('#r_potions').checked, sellMats: $('#r_mats').checked, resume: $('#r_resume').checked, autoOn: $('#r_autoOn').checked },
+    stash: { weapon: st('weapon'), other: st('other'), sellWeapons: $('#s_sell').checked },
+    hop: { enabled: $('#h_enabled').checked, people: n('h_people') || 2, secs: n('h_secs') || 60 },
+    squad: squadCfg() };
+  state.settings = next;
+  fetch('/api/settings', { method: 'POST', body: JSON.stringify({ settings: next }) }).then(() => { $('#settingsM').classList.remove('show'); cache.clear(); render(); });
+}
+
+function targetsFor(c) {
+  // ตัวเลือก: สมาชิกปาร์ตี้ + ตัวละครอื่นใน dashboard ที่ไม่ได้อยู่ในปาร์ตี้ (ไปหาแบบเพื่อน)
+  const party = (c.data.party && c.data.party.members) || [];
+  const inParty = new Set(party.map((m) => m.name));
+  const t = party.map((m) => ({ v: 'p:' + m.peer, mapId: m.mapId || '', map: m.map || '',
+    label: (m.name === c.data.party.lead ? '👑 ' : '') + m.name + (m.map ? ' · ' + m.map : '') }));
+  for (const o of state.clients) {
+    const n = o.data && o.data.name;
+    if (o.id !== c.id && n && !inParty.has(n) && n !== c.data.name)
+      t.push({ v: 'f:' + n, mapId: o.data.mapId || '', map: o.data.map || '', label: n + ' (เพื่อน)' + (o.data.map ? ' · ' + o.data.map : '') });
+  }
+  return t;
+}
+function goHtml(c) {
+  const t = targetsFor(c), P = c.data.party, leadOther = P && !P.isLeader ? P.members.find((m) => m.name === P.lead) : null;
+  const off = c.age >= 10 ? 'disabled' : '';
+  if (!t.length) return '<div class="hint">ไม่มีเป้าหมายให้พาไปหา (ไม่ได้อยู่ในปาร์ตี้)</div>';
+  const cur = t.find((x) => x.v === ui.go[c.id]) || t[0];
+  const canWarp = (m) => !off && m && m.mapId && m.mapId !== c.data.mapId;
+  const wtip = (m) => !m || !m.mapId ? 'ไม่ทราบแมพของเป้าหมาย' : m.mapId === c.data.mapId ? 'อยู่แมพเดียวกันอยู่แล้ว' : 'วาร์ปไป ' + m.map + ' (ลูกไฟนำทาง อาจเสียเหรียญ)';
+  return `<div class="go"><select data-gosel="${esc(c.id)}">${t.map((x) => `<option value="${esc(x.v)}" ${x.v === cur.v ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+    <button data-go="${esc(c.id)}" ${off} title="เดินไปหาเป้าหมายที่เลือก (ฟรี)">พาไปหา</button>
+    <button data-warp="${esc(c.id)}" ${canWarp(cur) ? '' : 'disabled'} title="${esc(wtip(cur))}">🔥 วาร์ป</button></div>
+    ${leadOther ? `<div class="go"><span class="hint" style="flex:1">👑 ${esc(leadOther.name)}${leadOther.map ? ' · ' + esc(leadOther.map) : ''}</span>
+      <button data-golead="${esc(c.id)}" ${off} title="เดินไปหา lead">พาไปหา</button>
+      <button data-warplead="${esc(c.id)}" ${canWarp(leadOther) ? '' : 'disabled'} title="${esc(wtip(leadOther))}">🔥 วาร์ป</button></div>` : ''}`;
+}
+const ui = { go: {} };   // เป้าหมายที่เลือกไว้ต่อ browser (ไม่ให้ dropdown เด้งกลับตอนรีเฟรช)
+const rowBest = (g) => (g.rows || []).reduce((m, r) => Math.max(m, r.t | 0), 0);
+
+function render() {
+  try { if ($('#statsM').classList.contains('show')) $('#stbx').innerHTML = statsHtml(); } catch (e) { /* ignore */ }
+  const ids = selectedIds();
+  $('#selCount').textContent = ids.length;
+  ls.set('ncd_sel', sel);
+  const grid = $('#grid');
+  if (!state.clients.length) { grid.innerHTML = '<div class="empty">ยังไม่มีข้อมูล — เปิดเกมในแต่ละ browser ที่ติดตั้งตัวส่ง (sender) แล้วเข้าเล่นตัวละคร</div>'; cache.clear(); return; }
+  if (!ids.length) { grid.innerHTML = '<div class="empty">ไม่ได้เลือก browser ใด — กดปุ่ม "เลือก browser"</div>'; cache.clear(); return; }
+  const empty = grid.querySelector('.empty'); if (empty) empty.remove();
+  const byId = Object.fromEntries(state.clients.map((c) => [c.id, c]));
+  // ลบการ์ดที่ไม่ได้เลือก
+  for (const el of [...grid.children]) if (!ids.includes(el.dataset.id)) { cache.delete(el.dataset.id); el.remove(); }
+  ids.forEach((id, i) => {
+    const c = byId[id], html = cardHtml(c) + JSON.stringify(ui.go[id] || '') + JSON.stringify(state.settings || '') + prefs.tier + prefs.q + prefs.mats;
+    let el = grid.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!el) { el = document.createElement('div'); el.dataset.id = id; grid.appendChild(el); }
+    el.className = 'card' + (c.age < 10 ? '' : ' off') + (c.data.dead ? ' dead' : '') + (c.data.loop && c.age < 10 ? ' looping' : '');
+    if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i]);
+    if (cache.get(id) === html) return;
+    const sc = el.querySelector('.items')?.scrollTop || 0;
+    el.innerHTML = cardHtml(c);
+    cache.set(id, html);
+    const it = el.querySelector('.items'); if (it) it.scrollTop = sc;
+  });
+}
+
+function renderPicker() {
+  const ids = new Set(selectedIds());
+  let h = `<div style="display:flex;justify-content:space-between;align-items:center"><b>เลือก browser ที่จะแสดง (สูงสุด ${MAXSEL})</b><button id="pclose">ปิด</button></div>
+    <p class="hint">ตั้งชื่อเรียกแต่ละ browser ได้ (เช่น "จอ 1") ระบบจำไว้ให้</p>`;
+  if (!state.clients.length) h += '<div class="hint">ยังไม่พบ browser ที่ส่งข้อมูลเข้ามา</div>';
+  for (const c of state.clients) {
+    h += `<div class="prow"><input type="checkbox" data-sel="${esc(c.id)}" ${ids.has(c.id) ? 'checked' : ''}>
+      <input type="text" data-lbl="${esc(c.id)}" value="${esc(c.label)}" placeholder="ชื่อ browser (${esc(c.id)})">
+      <span class="hint">${esc(c.data.name || '')} Lv ${c.data.lv || '?'}</span>
+      <button data-forget="${esc(c.id)}" title="ลบออกจากรายการ">✕</button></div>`;
+  }
+  $('#pbox').innerHTML = h;
+}
+
+async function post(path, obj) { try { await fetch(path, { method: 'POST', body: JSON.stringify(obj) }); } catch (e) {} }
+
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { const id = o.dataset.open; openSet.has(id) ? openSet.delete(id) : openSet.add(id); ls.set('ncd_open', [...openSet]); cache.delete(id); render(); }
+  const gb = e.target.closest('[data-go],[data-golead],[data-warp],[data-warplead]');
+  if (gb && !gb.disabled) {
+    const d = gb.dataset, id = d.go || d.golead || d.warp || d.warplead, c = state.clients.find((x) => x.id === id);
+    if (c) {
+      let cmd = null;
+      const P = c.data.party, lead = P && P.members.find((x) => x.name === P.lead);
+      if (d.golead && lead) cmd = { kind: 'party', peer: lead.peer };
+      else if (d.warplead && lead && lead.mapId) cmd = { kind: 'warp', mapId: lead.mapId };
+      else if (d.go || d.warp) {
+        const tg = targetsFor(c), cur = tg.find((x) => x.v === ui.go[id]) || tg[0];
+        if (cur && d.warp && cur.mapId) cmd = { kind: 'warp', mapId: cur.mapId };
+        else if (cur && d.go && cur.v.startsWith('p:')) cmd = { kind: 'party', peer: cur.v.slice(2) };
+        else if (cur && d.go && cur.v.startsWith('f:')) cmd = { kind: 'friend', name: cur.v.slice(2) };
+      }
+      if (cmd) { post('/api/cmd', { id, cmd }); gb.textContent = '✓ ส่งแล้ว'; setTimeout(() => cache.delete(id), 1500); }
+    }
+  }
+  const au = e.target.closest('[data-auto]');
+  if (au && !au.disabled) { post('/api/cmd', { id: au.dataset.auto, cmd: { kind: 'auto', on: au.dataset.on === '1' } }); au.textContent = '✓ ส่งแล้ว'; }
+  const ga = e.target.closest('[data-all]');
+  if (ga) {
+    const what = ga.dataset.all, S = (cfgOf().stash) || {};
+    const live = what === 'loopoff'   // หยุดลูป: ทุกจอที่ยังเชื่อมอยู่ (รวมที่ตายอยู่/ไม่ได้ติ๊กเลือก) ไม่งั้นบางจอไม่ถูกหยุด
+      ? state.clients.filter((c) => c.age < 30)
+      : selectedIds().map((id) => state.clients.find((x) => x.id === id)).filter((c) => c && c.age < 10 && !c.data.dead);
+    const label = { town: 'กลับเมือง', stash: 'เก็บ/ขายของตามกฎใน ⚙', potion: 'ซื้อ/คราฟยาให้ถึงที่ตั้ง', spot: 'กลับจุดฟาร์ม + เปิดออโต้', loopon: 'เปิดวนอัตโนมัติไม่หยุด', loopoff: 'หยุดวนอัตโนมัติ' }[what];
+    if (!live.length) return alert('ไม่มีตัวละครที่พร้อม');
+    if (!confirm(label + ' ' + live.length + ' ตัวละคร?')) return;
+    for (const c of live) {
+      let cmd;
+      if (what === 'town') cmd = { kind: 'warp', mapId: 'camp' };
+      else if (what === 'potion') cmd = { kind: 'refill', which: 'both' };
+      else if (what === 'spot') cmd = { kind: 'gospot' };
+      else if (what === 'loopon' || what === 'loopoff') cmd = { kind: 'loop', on: what === 'loopon' };
+      else {
+        const dep = [], sell = [];
+        for (const g of c.data.gear || []) { const d = decide(g, S); if (d === 'deposit') dep.push(g.u); else if (d === 'sell') sell.push(g.u); }
+        if (!dep.length && !sell.length) continue;
+        cmd = { kind: 'stash', deposit: dep, sell };
+      }
+      post('/api/cmd', { id: c.id, cmd });
+    }
+  }
+  const aa = e.target.closest('#autoAllOn,#autoAllOff');
+  if (aa) {
+    const on = aa.id === 'autoAllOn', ids = selectedIds().filter((id) => { const c = state.clients.find((x) => x.id === id); return c && c.age < 10; });
+    if (ids.length && confirm((on ? 'เปิด' : 'ปิด') + 'ตีอัตโนมัติ ' + ids.length + ' ตัวละคร?')) ids.forEach((id) => post('/api/cmd', { id, cmd: { kind: 'auto', on } }));
+  }
+  const sp = e.target.closest('[data-spot]');
+  if (sp && !sp.disabled) { post('/api/cmd', { id: sp.dataset.spot, cmd: { kind: 'savespot' } }); sp.textContent = '✓ บันทึกแล้ว'; setTimeout(() => cache.delete(sp.dataset.spot), 1800); }
+  const cp = e.target.closest('[data-camp]');
+  if (cp && !cp.disabled) { post('/api/cmd', { id: cp.dataset.camp, cmd: { kind: 'camp' } }); cp.textContent = '✓ ส่งแล้ว'; }
+  const gs = e.target.closest('[data-gospot]');
+  if (gs && !gs.disabled) { post('/api/cmd', { id: gs.dataset.gospot, cmd: { kind: 'gospot' } }); gs.textContent = '✓ ส่งแล้ว'; }
+  const sm = e.target.closest('[data-sellmats]');
+  if (sm && !sm.disabled) { post('/api/cmd', { id: sm.dataset.sellmats, cmd: { kind: 'sellmats' } }); sm.textContent = '✓ ส่งแล้ว'; }
+  const lp = e.target.closest('[data-loop]');
+  if (lp && !lp.disabled) { post('/api/cmd', { id: lp.dataset.loop, cmd: { kind: 'loop', on: lp.dataset.on === '1' } }); lp.textContent = '✓ ส่งแล้ว'; }
+  const rd = e.target.closest('[data-round]');
+  if (rd && !rd.disabled) { post('/api/cmd', { id: rd.dataset.round, cmd: { kind: 'round' } }); rd.textContent = '✓ ส่งแล้ว'; }
+  const rf = e.target.closest('[data-refill]');
+  if (rf && !rf.disabled) { post('/api/cmd', { id: rf.dataset.refill, cmd: { kind: 'refill', which: rf.dataset.which || 'both' } }); rf.textContent = '✓ ส่งแล้ว'; }
+  const stb = e.target.closest('[data-stash]'); if (stb && !stb.disabled) openStash(stb.dataset.stash);
+  const sg = e.target.closest('[data-stashgo]');
+  if (sg && !sg.disabled) {
+    const pl = $('#stashM')._plan;
+    if (pl && confirm(`ยืนยัน: เก็บเข้าคลัง ${pl.deposit.length} ชิ้น และขายทิ้ง ${pl.sell.length} ชิ้น?\n(การขายย้อนกลับไม่ได้)`)) {
+      post('/api/cmd', { id: pl.id, cmd: { kind: 'stash', deposit: pl.deposit, sell: pl.sell } }); $('#stashM').classList.remove('show');
+    }
+  }
+  const cl = e.target.closest('[data-close]'); if (cl) $('#' + cl.dataset.close).classList.remove('show');
+  if (e.target.id === 'btnSet') openSettings();
+  if (e.target.id === 'btnUpd' || e.target.id === 'updMore') openUpd();
+  if (e.target.id === 'updGo') doUpd();
+  if (e.target.id === 'updCheck') openUpd(true);
+  if (e.target.id === 'updBack') backUpd();
+  if (e.target.id === 'updLater') { updHide = (updLast && updLast.latest && updLast.latest.v) || 0; updBar(updLast); }
+  if (e.target.id === 'setSave') saveSettings();
+  if (e.target.classList && e.target.classList.contains('modal')) e.target.classList.remove('show');
+  if (e.target.closest('#btnPick')) { renderPicker(); $('#picker').classList.add('show'); }
+  if (e.target.id === 'pclose' || e.target.id === 'picker') $('#picker').classList.remove('show');
+  const f = e.target.closest('[data-forget]');
+  if (f) { post('/api/forget', { id: f.dataset.forget }).then(poll); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.gosel) { ui.go[e.target.dataset.gosel] = e.target.value; cache.delete(e.target.dataset.gosel); }
+  const s = e.target.dataset.sel;
+  if (s) {
+    const n = Object.entries(sel).filter(([k, v]) => v && state.clients.some((c) => c.id === k)).length;
+    if (e.target.checked && n >= MAXSEL) { e.target.checked = false; alert('เลือกได้สูงสุด ' + MAXSEL + ' browser'); return; }
+    sel[s] = e.target.checked; render();
+  }
+  const l = e.target.dataset.lbl;
+  if (l) post('/api/label', { id: l, label: e.target.value }).then(poll);
+});
+
+const INFO = {
+  loop: { title: '🔁 Full Loop คืออะไร', html: `
+    <p>ปุ่มเดียวที่ทำให้ตัวละครฟาร์ม <b>ต่อเนื่องไม่หยุด</b> กดเปิดครั้งเดียว มันจะเฝ้าดูและจัดการเองตลอด (จำสถานะไว้ แม้รีโหลดหน้า) กดอีกครั้งเพื่อหยุด</p>
+    <h4>กรณี 1 · ของเต็ม (น้ำหนักถึงเกณฑ์ หรือเกมขึ้น "AUTO หยุด · ของหนัก")</h4>
+    <ol><li>คราฟยาแดง/ฟ้า ก่อนเสมอ</li><li>เดินไปซ่อมของ</li><li>เก็บของเข้าคลัง + ขายอาวุธ/เกราะตามกฎ</li><li>ขายวัสดุทั้งหมด</li><li>กลับไปจุดฟาร์มที่บันทึกไว้ แล้วเปิด AUTO ต่อ</li></ol>
+    <h4>กรณี 2 · ยาหมดหรือใกล้หมด</h4>
+    <ol><li>กลับมาคราฟยา</li><li>กลับไปจุดฟาร์มที่บันทึกไว้ แล้วเปิด AUTO ต่อ</li></ol>
+    <h4>ระหว่างวน</h4>
+    <ul><li>ถ้าไปอยู่แคมป์แต่ไม่ได้ฟาร์ม จะกลับจุดฟาร์มให้</li><li>ถ้า AUTO ปิดอยู่ตอนอยู่นอกแคมป์ จะเปิดให้</li><li>ขั้นไหนพลาด (เหรียญไม่พอ เดินไม่ถึง) จะข้ามและวนใหม่รอบหน้า ไม่หยุด</li></ul>
+    <h4>ก่อนใช้</h4>
+    <ul><li>กด <span class="k">📍 บันทึกจุดฟาร์ม</span> ตรงที่จะฟาร์มก่อน</li><li>ตั้งขั้นต่ำของยาและเกณฑ์น้ำหนักใน ⚙ ตั้งค่า</li></ul>
+    <p>ต้องการหยุดชั่วคราว: กด ⏸ บนการ์ดนั้น หรือ "⏸ หยุด" ที่แถบด้านบนเพื่อหยุดทุกจอ</p>` },
+};
+const GUIDE = [
+  ['🔁 Full Loop', 'วนอัตโนมัติไม่หยุด: ของเต็ม → คราฟยา→ซ่อม→เก็บ/ขาย→ขายวัสดุ→กลับฟาร์ม · ยาใกล้หมด → คราฟยาแล้วกลับฟาร์ม (กด ? ข้างปุ่มเพื่อดูละเอียด)'],
+  ['⚔ ตีออโต้', 'สลับปุ่ม AUTO ของเกมที่ตัวละครนี้ · ที่แถบบน "เปิดตี/ปิดตี" ทำทุกจอ'],
+  ['📍 บันทึกจุดฟาร์ม', 'จำแมพและตำแหน่งที่ยืนอยู่ ใช้เป็นที่กลับหลังขายของ คราฟยา หรือฟื้นจากตาย'],
+  ['🏕 กลับจุดฟาร์ม+ออโต้', 'วาร์ป/เดินไปจุดที่บันทึกไว้ แล้วเปิด AUTO ต่อ'],
+  ['🍲 คราฟยา / 🔴 / 🔵', 'ไปคราฟยาแดง+ฟ้า (หรือสีเดียว) ให้ถึงเป้าที่ตั้งใน ⚙ แล้วกลับจุดฟาร์มและเปิด AUTO ต่อ'],
+  ['🎒 ทำครบ 1 รอบ', 'รอบเดียวไม่วน: คราฟยา → ซ่อม → เก็บ/ขาย → ขายวัสดุ → กลับจุดฟาร์ม'],
+  ['📦 คลัง/ขาย', 'เปิดรายการให้เลือกเก็บเข้าคลัง/ขายเองที่ลุงโกโก้ ตามกฎใน ⚙'],
+  ['พาไปหา / วาร์ป', 'เดินไปหาสมาชิกปาร์ตี้/เพื่อน (ฟรี) หรือวาร์ปไปแมพของเขา แล้วเดินไปหาต่อ'],
+  ['🏘 กลับเมือง (ทุกจอ)', 'วาร์ปไปแคมป์ (เสียเหรียญตามเกม)'],
+  ['⚙ ตั้งค่า', 'เกณฑ์น้ำหนัก ขั้นต่ำยา กฎเก็บ/ขาย ตาย→กลับฟาร์ม และแจ้งเตือนมือถือ'],
+  ['🖥 เลือก browser', 'เลือกว่าจะแสดงการ์ดของจอไหนบ้าง (สูงสุด 12)'],
+  ['▶ Start / ⏹ (แถบเปิดจอเกม)', 'เปิด/ปิดหน้าต่างเกมของแต่ละจอ · ติ๊ก "ไม่ล็อกเซิร์ฟ" ถ้าอยากเลือกเซิร์ฟเวอร์เอง'],
+  ['🌐 เปิดในเบราว์เซอร์', 'ทางเลือกเมื่อหน้าต่างในโปรแกรมติด Cloudflare · เปิด Chrome หรือ Brave ปกติแยกโปรไฟล์ต่อจอ ใช้คู่กับ Tampermonkey'],
+];
+INFO.chrome = { title: '🌐 เปิดเกมใน Chrome/Brave + Tampermonkey', html: `
+<div class="sec"><b>เลือกเบราว์เซอร์</b><div class="hint">ช่องเลือกหน้าปุ่ม: อัตโนมัติ (Chrome ก่อน ไม่มีค่อยใช้ Brave) · Chrome · Brave · โปรไฟล์ของ Chrome กับ Brave แยกกัน ถ้าเปลี่ยนต้องล็อกอินและติดตั้งใหม่ · Brave: ถ้าเกมหรือหน้า Cloudflare โหลดไม่ขึ้น กดไอคอนสิงโตบนแถบที่อยู่แล้วปิด Shields เฉพาะ play.nightcamp.app</div></div>
+<div class="sec"><b>ใช้เมื่อไหร่</b><div class="hint">เมื่อหน้าต่างเกมในโปรแกรมติดด่าน Cloudflare แต่เข้าผ่าน Chrome ได้ · โปรแกรมต้องเปิดค้างไว้ (เป็นตัวรับข้อมูลให้ Dashboard)</div></div>
+<div class="sec"><b>ครั้งแรกของแต่ละจอ (ทำครั้งเดียว)</b><div class="hint" style="line-height:1.7">
+1. กดปุ่ม <span class="k">จอ N</span> · จะเปิดเบราว์เซอร์หน้าต่างใหม่ (โปรไฟล์ของจอนั้น) มา 3 แท็บ<br>
+2. แท็บ Tampermonkey → กด <b>เพิ่มใน Chrome</b> (Add to Chrome / Add to Brave) → <b>เพิ่มส่วนขยาย</b><br>
+3. เปิดสิทธิ์สคริปต์: คลิกขวาไอคอน Tampermonkey → <b>จัดการส่วนขยาย</b> → เปิด <b>อนุญาตสคริปต์ของผู้ใช้</b> (Allow User Scripts) · Chrome รุ่นเก่าให้เปิด <b>โหมดนักพัฒนาซอฟต์แวร์</b> มุมขวาบนของหน้า chrome://extensions แทน<br>
+4. แท็บ <b>nightcamp-sender.user.js</b> → รีโหลด (F5) → Tampermonkey จะขึ้นหน้าติดตั้ง → กด <b>ติดตั้ง</b> (Install)<br>
+5. แท็บเกม → รีโหลด → ติ๊กยืนยัน Cloudflare เอง → ล็อกอิน เลือกเซิร์ฟ ตัวละคร CH เอง<br>
+6. การ์ดจอนั้นจะขึ้นใน Dashboard ภายในไม่กี่วินาที</div></div>
+<div class="sec"><b>ครั้งต่อไป</b><div class="hint">กดปุ่มจอ N → เปิดหน้าเกมทันที · สคริปต์ทำงานเอง · ล็อกอินยังจำไว้ในโปรไฟล์นั้น</div></div>
+<div class="sec"><b>อัปเดตสคริปต์</b><div class="hint">หลังกด 🔄 อัปเดต ในโปรแกรม Tampermonkey จะดึงสคริปต์ใหม่จากโปรแกรมเองตามรอบ · อยากได้ทันที: เปิดแท็บ http://127.0.0.1:8765/nightcamp-sender.user.js แล้วกดอัปเดต</div></div>
+<div class="sec"><b>ข้อจำกัดเทียบกับหน้าต่างในโปรแกรม</b><div class="hint">ไม่มีเข้าเกมอัตโนมัติ · ไม่มีรีโหลดเองเมื่อหลุด · ขายวัสดุอาจต้องเปิดร้านเอง · ปุ่ม ▶ Start/ขนาดจอ ใช้กับ Chrome ไม่ได้ (ปรับขนาดหน้าต่าง Chrome เอง) · แต่ละจอควรใช้ปุ่มเดิมทุกครั้ง เพราะล็อกอินแยกตามโปรไฟล์</div></div>` };
+function showInfo(key) {
+  const box = $('#infobox'), it = INFO[key];
+  box.innerHTML = key === 'guide'
+    ? `<div class="mhead"><b>❓ คู่มือปุ่มทั้งหมด</b><button id="infoClose">ปิด</button></div>` + GUIDE.map(([k, v]) => `<div class="sec"><b>${k}</b><div class="hint" style="margin-top:3px">${v}</div></div>`).join('') + `<div class="sec"><div class="hint">ทิป: เอาเมาส์วางบนปุ่มเพื่อดูคำอธิบายสั้น ๆ · ปุ่ม <span class="k">?</span> เปิดคำอธิบายละเอียด</div><div style="margin-top:6px"><button data-info="loop">อ่านเรื่อง Full Loop</button></div></div>`
+    : `<div class="mhead"><b>${it.title}</b><button id="infoClose">ปิด</button></div>${it.html}<div style="margin-top:10px"><button data-info="guide">ดูคู่มือปุ่มทั้งหมด</button></div>`;
+  $('#infoM').classList.add('show');
+}
+document.addEventListener('click', (e) => {
+  const inf = e.target.closest('[data-info]'); if (inf) return showInfo(inf.dataset.info);
+  if (e.target.id === 'btnHelp') return showInfo('guide');
+  if (e.target.id === 'infoClose' || e.target.id === 'infoM') $('#infoM').classList.remove('show');
+});
+
+$('#q').value = prefs.q; $('#mats').checked = prefs.mats;
+const savePrefs = () => { prefs = { tier: 0, q: $('#q').value, mats: $('#mats').checked }; ls.set('ncd_prefs', prefs); render(); };
+['#mats'].forEach((s) => $(s).addEventListener('change', savePrefs));
+$('#q').addEventListener('input', savePrefs);
+
+async function poll() {
+  try {
+    state = await (await fetch('/api/state', { cache: 'no-store' })).json();
+    state.clients = state.clients.filter((c) => c.age < 30);   // ไม่แสดงตัวที่ขาดการเชื่อมต่อ
+    $('#status').textContent = '';
+  } catch (e) { $('#status').textContent = '⚠ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'; }
+  render();
+  if ($('#picker').classList.contains('show') && !document.activeElement?.matches('#pbox input[type=text]')) renderPicker();
+}
+poll(); setInterval(poll, 2000);
+
+
+// ---- แจ้งเตือนมือถือ (เฉพาะเมื่อเปิดผ่านโปรแกรมเดสก์ท็อป) ----
+async function loadNotify() {
+  const box = $('#notifyBox'); if (!box) return;
+  let n; try { const r = await fetch('/api/notify', { cache: 'no-store' }); if (!r.ok) throw 0; n = await r.json(); }
+  catch (e) { box.innerHTML = '<span class="hint">ใช้ได้เฉพาะโปรแกรมเดสก์ท็อป (เซิร์ฟเวอร์ตัว Python ไม่มีระบบนี้)</span>'; return; }
+  const ev = n.events || {};
+  box.innerHTML = `<p class="hint">ติดตั้งแอป <b>ntfy</b> บนมือถือ (ฟรี ไม่ต้องสมัคร) แล้วสมัครรับ topic เดียวกัน หรือใช้ Discord / Telegram · ส่งเฉพาะข้อความสั้น ๆ ไปยังปลายทางที่คุณตั้งเอง ไม่ส่งรหัสผ่านหรือข้อมูลบัญชี</p>
+    <div class="frow"><label>ntfy topic</label><input type="text" id="n_topic" size="26" placeholder="ตั้งชื่อยาก ๆ เช่น nc-xxxx-1234" value="${esc((n.ntfy || {}).topic || '')}"><span class="hint">เซิร์ฟเวอร์</span><input type="text" id="n_srv" size="18" value="${esc((n.ntfy || {}).server || 'https://ntfy.sh')}"></div>
+    <div class="frow"><label>Discord webhook</label><input type="text" id="n_dc" size="34" placeholder="${n.discordSet ? 'ตั้งไว้แล้ว (พิมพ์ใหม่เพื่อเปลี่ยน)' : 'https://discord.com/api/webhooks/…'}">${n.discordSet ? '<button id="n_dcClear">ลบ</button>' : ''}</div>
+    <div class="frow"><label>Telegram bot token</label><input type="text" id="n_tgt" size="24" placeholder="${n.telegramSet ? 'ตั้งไว้แล้ว' : '123456:ABC…'}"><label style="min-width:0">chat id</label><input type="text" id="n_tgc" size="10" value="${esc(n.telegramChat || '')}"></div>
+    <div class="frow"><span class="hint">แจ้งเมื่อ</span>
+      <label><input type="checkbox" id="n_e_weight" ${ev.weight ? 'checked' : ''}> น้ำหนักถึงเกณฑ์</label>
+      <label><input type="checkbox" id="n_e_round" ${ev.round ? 'checked' : ''}> รอบขายของ/กลับฟาร์ม</label>
+      <label><input type="checkbox" id="n_e_potion" ${ev.potion ? 'checked' : ''}> ยาใกล้หมด/คราฟยา</label>
+      <label><input type="checkbox" id="n_e_dead" ${ev.dead ? 'checked' : ''}> ตัวละครตาย</label>
+      <label><input type="checkbox" id="n_e_offline" ${ev.offline ? 'checked' : ''}> หลุดการเชื่อมต่อ</label></div>
+    <div class="frow"><button id="n_save">บันทึกแจ้งเตือน</button><button id="n_test">ส่งทดสอบ</button><span class="hint" id="n_msg">${n.lastError ? 'ล่าสุดผิดพลาด: ' + esc(n.lastError) : ''}</span></div>`;
+}
+async function saveNotify() {
+  const v = (id) => ($('#' + id).value || '').trim(), b = { ntfy: { server: v('n_srv') || 'https://ntfy.sh', topic: v('n_topic') }, telegram: { token: v('n_tgt'), chatId: v('n_tgc') },
+    events: { weight: $('#n_e_weight').checked, round: $('#n_e_round').checked, potion: $('#n_e_potion').checked, dead: $('#n_e_dead').checked, offline: $('#n_e_offline').checked } };
+  if (v('n_dc')) b.discord = v('n_dc');
+  await fetch('/api/notify', { method: 'POST', body: JSON.stringify(b) });
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'n_save') { await saveNotify(); $('#n_msg').textContent = 'บันทึกแล้ว'; loadNotify(); }
+  if (e.target.id === 'n_dcClear') { await fetch('/api/notify', { method: 'POST', body: JSON.stringify({ clearDiscord: true }) }); loadNotify(); }
+  if (e.target.id === 'n_test') {
+    await saveNotify(); $('#n_msg').textContent = 'กำลังส่ง…';
+    try { const r = await (await fetch('/api/notify-test', { method: 'POST', body: '{}' })).json(); $('#n_msg').textContent = !r.configured ? 'ยังไม่ได้ตั้งปลายทางใด ๆ' : r.ok ? 'ส่งแล้ว ดูที่มือถือ' : 'ส่งไม่สำเร็จ: ' + (r.error || ''); } catch (er) { $('#n_msg').textContent = 'ส่งไม่สำเร็จ'; }
+  }
+});
+// ---- ตัวเปิดจอเกม (เฉพาะเมื่อเปิดผ่านโปรแกรมเดสก์ท็อป) ----
+(function () {
+  if (!window.ncApp) return;
+  const box = $('#launcher'); box.style.display = 'flex';
+  const lb = $('#btnLaunch'); lb.style.display = '';
+  const applyCol = () => { const c = !!ls.get('ncd_launch_col', false); box.classList.toggle('collapsed', c); lb.textContent = '🎮 จอเกม ' + (c ? '▸' : '▾'); };
+  lb.addEventListener('click', () => { ls.set('ncd_launch_col', !ls.get('ncd_launch_col', false)); applyCol(); }); applyCol();
+  const RES = ['320x240', '480x360', '640x480', '800x600', '1024x768', '1280x720', '1366x768', '1600x900', '1920x1080'];
+  const cfg = Object.assign({ server: 'Stardust', free: false, ch: 0, chars: {}, res: {}, cust: {} }, ls.get('ncd_launch', {}));
+  cfg.cust = cfg.cust || {};
+  let running = [], sig = '';
+  const save = () => ls.set('ncd_launch', cfg);
+  const resOf = (n) => { const r = running.find((x) => x.n === n); return r ? r.w + 'x' + r.h : (cfg.res[n] || '1100x760'); };
+  function draw() {
+    { // จำว่าสมาชิกทีมอยู่จอไหน (เติมเองเมื่อจอนั้นออนไลน์) เพื่อใช้ Start ทีมตอนออฟไลน์
+      const Q = JSON.parse(JSON.stringify(squadCfg())); let ch = false;
+      for (const t of Q.teams) for (const m of t.members) { const c = state.clients.find((x) => x.data && x.data.name === m && x.data.screen);
+        if (c && (t.screens || (t.screens = {}))[m] !== c.data.screen) { t.screens[m] = c.data.screen; ch = true; } }
+      if (ch) saveSquad(Q);
+    }
+    const TQ = squadCfg().teams, s = JSON.stringify([running, cfg.server, cfg.free, cfg.ch, cfg.chars, cfg.res, cfg.adv, TQ, cfg.browser, cfg.chromeN]);
+    if (s === sig) return; sig = s;
+    let h = `<b>🎮 เปิดจอเกม</b> <label>เซิร์ฟเวอร์ <input id="lsrv" size="9" value="${esc(cfg.server)}" ${cfg.free ? 'disabled' : ''}></label> <label title="ไม่เลือกเซิร์ฟเวอร์ให้ เข้าเซิร์ฟเวอร์ไหนก็ได้เอง (freestyle)"><input type="checkbox" id="lfree" ${cfg.free ? 'checked' : ''}> ไม่ล็อกเซิร์ฟ (เลือกเองได้)</label> <label title="เลือกแชแนล (CH) เดียวกันทุกจอก่อนเข้าเกมทุกครั้ง · 0 = อัตโนมัติ · ถ้า CH เต็มหรือเพิ่งออกจากเกม เกมจะพาเข้า CH อื่นแทน">แชแนล CH <input type="number" id="lch" min="0" max="999" style="width:62px" value="${cfg.ch | 0}"> <span class="hint">(0 = อัตโนมัติ)</span></label>`;
+    const runN = new Set(running.map((x) => x.n));
+    if (TQ.length) {
+      h += '<div class="frow" style="width:100%"><b>👥 Start ตามทีม</b>' + TQ.map((t, i) => {
+        const scr = t.members.map((m) => (t.screens || {})[m]).filter(Boolean), miss = t.members.length - scr.length, allOn = scr.length && scr.every((n) => runN.has(n));
+        return `<button data-lteam="${i}" data-run="${allOn ? 1 : 0}" ${scr.length ? '' : 'disabled'} title="${miss ? miss + ' คนยังไม่รู้ว่าอยู่จอไหน (ต้องเพิ่มการ์ดตอนที่จอเปิดอยู่)' : 'เปิดทีละจอ ห่างกัน 3 วินาที'}">${allOn ? '⏹ ปิด' : '▶ Start'} ${esc(t.name)} (${scr.length} จอ)</button>`; }).join(' ')
+        + ` <label class="hint"><input type="checkbox" id="ladv" ${cfg.adv ? 'checked' : ''}> แสดงตั้งค่าแต่ละจอ (ตัวละคร/ขนาด)</label></div>`;
+    } else h += '<span class="hint">ยังไม่มีทีม — กด 👥 จัดทีม เพื่อสร้างทีมแล้ว Start ตามทีม</span> ';
+    for (let n = 1; n <= 12; n++) {
+      if (TQ.length && !cfg.adv) break;
+      const on = running.some((x) => x.n === n), ch = cfg.chars[n] | 0, cur = resOf(n);
+      const cu = (cfg.cust || {})[n], [cw, chh] = cu ? [cu.w, cu.h] : cur.split('x').map(Number);
+      const opts = RES.includes(cur) ? RES : [cur, ...RES];
+      h += `<span class="lc ${on ? 'on' : ''}"><i class="led ${on ? 'on' : ''}" title="${on ? 'Start แล้ว' : 'ยังไม่ได้ Start'}"></i>จอ ${n}
+        <select data-lchar="${n}" title="ช่องตัวละคร" ${on ? 'disabled' : ''}>${[0, 1, 2, 3, 4].map((i) => `<option value="${i}" ${i === ch ? 'selected' : ''}>ตัว ${i + 1}</option>`).join('')}</select>
+        <select data-lres="${n}" title="ขนาดหน้าต่าง (ปรับแยกแต่ละจอ · ลากขอบหน้าต่างเองก็ได้)">${opts.map((r) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        <input type="number" data-lw="${n}" value="${cw}" min="100" max="7680" step="10" title="กว้าง (px)" style="width:62px"> ×
+        <input type="number" data-lh="${n}" value="${chh}" min="60" max="4320" step="10" title="สูง (px)" style="width:62px">
+        <button data-lset="${n}" title="ตั้งขนาดตามที่กรอก (กว้าง 100–7680 · สูง 60–4320)">ตั้ง</button>
+        <button data-lgo="${n}" data-run="${on ? 1 : 0}">${on ? '⏹ ปิด' : '▶ Start'}</button></span>`;
+    }
+    const bw = cfg.browser || 'auto', bwName = { auto: 'เบราว์เซอร์', chrome: 'Chrome', brave: 'Brave' }[bw] || 'เบราว์เซอร์';
+    h += `<div class="frow" style="width:100%"><b>🌐 เปิดในเบราว์เซอร์</b> <select id="lbrowser" title="อัตโนมัติ = ใช้ Chrome ถ้ามี ไม่มีค่อยใช้ Brave · โปรไฟล์ Chrome กับ Brave แยกกัน (ต้องล็อกอิน/ติดตั้งแยก)">${[['auto', 'อัตโนมัติ'], ['chrome', 'Chrome'], ['brave', 'Brave']].map(([k, l]) => `<option value="${k}" ${k === bw ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="hint">ใช้เมื่อหน้าต่างในโปรแกรมติด Cloudflare · โปรไฟล์แยกต่อจอ</span> `
+      + Array.from({ length: Math.max(4, cfg.chromeN | 0) }, (_, i) => `<button data-chrome="${i + 1}" title="เปิด ${bwName} โปรไฟล์ของจอ ${i + 1}">${bwName === 'เบราว์เซอร์' ? '🌐' : bwName} จอ ${i + 1}</button>`).join(' ')
+      + ` <button data-chromemore title="เพิ่มปุ่มจอ (สูงสุด 12)">＋</button> <button data-info="chrome">วิธีติดตั้ง</button> <span class="hint" id="chromeMsg"></span></div>`;
+    box.innerHTML = h;
+  }
+  async function poll() { try { running = await window.ncApp.status(); } catch (e) {} draw(); }
+  const wh = (n) => { const cu = cfg.cust[n]; if (cu && cu.w >= 100 && cu.h >= 60) return { w: cu.w, h: cu.h }; const [w, h] = resOf(n).split('x').map(Number); return { w, h }; };
+  const applyCustom = async (n) => {
+    const w = Math.max(100, Math.min(7680, +box.querySelector(`[data-lw="${n}"]`).value || 0));
+    const h = Math.max(60, Math.min(4320, +box.querySelector(`[data-lh="${n}"]`).value || 0));
+    if (!w || !h) return;
+    cfg.res[n] = w + 'x' + h; delete cfg.cust[n]; save();
+    await window.ncApp.resize(n, w, h); sig = ''; poll();
+  };
+  box.addEventListener('input', (e) => {
+    const n = e.target.dataset.lw || e.target.dataset.lh; if (!n) return;
+    cfg.cust[n] = { w: +box.querySelector(`[data-lw="${n}"]`).value, h: +box.querySelector(`[data-lh="${n}"]`).value };
+  });
+  box.addEventListener('keydown', (e) => { const n = e.target.dataset && (e.target.dataset.lw || e.target.dataset.lh); if (n && e.key === 'Enter') applyCustom(+n); });
+  box.addEventListener('click', async (e) => {
+    const tb = e.target.closest('[data-lteam]');
+    if (tb) {
+      const t = squadCfg().teams[+tb.dataset.lteam]; if (!t) return;
+      const scr = [...new Set(t.members.map((m) => (t.screens || {})[m]).filter(Boolean))];
+      tb.disabled = true;
+      if (tb.dataset.run === '1') { for (const n of scr) await window.ncApp.stop(n); }
+      else for (const n of scr) { if (running.some((x) => x.n === n)) continue;
+        await window.ncApp.start(n, Object.assign({ server: cfg.free ? '' : cfg.server, char: cfg.chars[n] | 0, channel: cfg.ch | 0 }, wh(n))); poll(); await new Promise((r) => setTimeout(r, 3000)); }
+      sig = ''; return poll();
+    }
+    if (e.target.closest('[data-chromemore]')) { cfg.chromeN = Math.min(12, Math.max(4, cfg.chromeN | 0) + 1); save(); sig = ''; return draw(); }
+    const cb = e.target.closest('[data-chrome]');
+    if (cb) {
+      const n = +cb.dataset.chrome, msg = (t) => { const m = $('#chromeMsg'); if (m) m.textContent = t; };
+      cb.disabled = true;
+      try {
+        const r = await (await fetch('/api/chrome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n, browser: cfg.browser || 'auto' }) })).json();
+        if (!r.ok) msg('⚠ ' + (r.error || 'เปิดไม่ได้'));
+        else if (r.first) { msg(`เปิด ${r.name} จอ ${n} ครั้งแรก · ทำตามวิธีติดตั้ง`); showInfo('chrome'); }
+        else msg(`เปิด ${r.name} จอ ${n} แล้ว`);
+      } catch (err) { msg('⚠ ติดต่อโปรแกรมไม่ได้'); }
+      setTimeout(() => { cb.disabled = false; }, 3000);
+      return;
+    }
+    const st = e.target.closest('[data-lset]'); if (st) return applyCustom(+st.dataset.lset);
+    const b = e.target.closest('[data-lgo]'); if (!b) return;
+    const n = +b.dataset.lgo;
+    if (b.dataset.run === '1') await window.ncApp.stop(n);
+    else await window.ncApp.start(n, Object.assign({ server: cfg.free ? '' : cfg.server, char: cfg.chars[n] | 0, channel: cfg.ch | 0 }, wh(n)));
+    poll();
+  });
+  box.addEventListener('change', async (e) => {
+    if (e.target.id === 'lbrowser') { cfg.browser = e.target.value; save(); sig = ''; draw(); }
+    if (e.target.id === 'lch') { cfg.ch = Math.max(0, Math.min(999, +e.target.value | 0)); save(); }
+    if (e.target.id === 'ladv') { cfg.adv = e.target.checked; save(); sig = ''; draw(); }
+    if (e.target.id === 'lfree') { cfg.free = e.target.checked; save(); sig = ''; draw(); }
+    if (e.target.id === 'lsrv') { cfg.server = e.target.value.trim() || 'Stardust'; save(); }
+    if (e.target.dataset.lchar) { cfg.chars[e.target.dataset.lchar] = +e.target.value; save(); sig = ''; draw(); }
+    if (e.target.dataset.lres) {
+      const n = +e.target.dataset.lres, [w, h] = e.target.value.split('x').map(Number);
+      cfg.res[n] = e.target.value; delete cfg.cust[n]; save();
+      await window.ncApp.resize(n, w, h); sig = ''; poll();
+    }
+  });
+  poll(); setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>
