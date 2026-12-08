@@ -2,10 +2,20 @@
 (function (cfg) {
   const W = window;
   if (W.__ncAS) clearInterval(W.__ncAS);
-  let t0 = Date.now(), qSeen = 0, qStart = Date.now(); const log = (...a) => { console.log('[ncdash-auto]', ...a); try { (W.__ncAutoLog = W.__ncAutoLog || []).push(new Date().toISOString().slice(11, 19) + ' ' + a.join(' ')); } catch (e) { /* ignore */ } };
+  let t0 = Date.now(), qSeen = 0, qStart = Date.now(), qLast = -1; const log = (...a) => { console.log('[ncdash-auto]', ...a); try { (W.__ncAutoLog = W.__ncAutoLog || []).push(new Date().toISOString().slice(11, 19) + ' ' + a.join(' ')); } catch (e) { /* ignore */ } };
   const vis = (e) => !!e && e.getClientRects().length > 0;
   let lastAct = 0, srvTries = 0, charTries = 0, chTries = 0, srvSkip = false;
   const stop = (why) => { clearInterval(W.__ncAS); W.__ncAS = 0; log(why); };
+  // ด่านยืนยันว่าไม่ใช่บอท (Cloudflare Turnstile / ตัวตรวจของเกม) ขึ้นอยู่ → ผู้ใช้ต้องติ๊กเอง: ระบบแค่รอ ไม่นับเวลา ไม่รีโหลด ไม่แตะด่าน
+  const humanCheck = () => {
+    try {
+      if ([...document.querySelectorAll('iframe')].some((f) => /challenges\.cloudflare\.com|turnstile/i.test(f.src || '') && f.getClientRects().length)) return true;
+      const box = document.querySelector('.cf-turnstile, [id^="cf-chl"], [class*="captcha" i]');
+      if (box && box.getClientRects().length && /บอท|ยืนยัน|verify|human/i.test(box.textContent || box.className || '')) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  };
+  let hcSaid = 0;
   // ---- reconnect: เคยเข้าเกมแล้ว (จำใน sessionStorage อยู่ข้ามการรีโหลด) แต่หลุด/ล็อกอินไม่ผ่าน → รีโหลดหน้าเกมแล้วเข้าใหม่เอง ----
   //  เกมบอกว่าจะต่อเอง แต่บางครั้งค้างหน้า "หลุดการเชื่อมต่อ" เป็นชั่วโมง · รอ 60 วิ ก่อน (ไม่นับตอนย้ายแชแนล)
   //  เข้าไม่ได้ซ้ำ ๆ (เซิร์ฟเวอร์ล่ม) → รอนานขึ้นทีละเท่า 1, 2, 4 … สูงสุด 10 นาที · โหมดวนอัตโนมัติจำไว้ในเครื่อง พาไปฟาร์มต่อเอง
@@ -28,6 +38,7 @@
         const NC = W.NC, ok = NC && NC.OnlineWorld && NC.OnlineWorld.ready;
         const moving = NC && ((NC.OnlineChannels && NC.OnlineChannels.busy) || NC.Online.moving || NC.Online.status === 'channel');
         if (ok || moving) { if (down && ok) log('ต่อกลับได้แล้ว'); down = 0; if (ok) rsSet({ wasIn: true, fails: 0 }); return; }
+        if (humanCheck()) { if (down) down = Date.now(); return; }   // ด่านยืนยันตัวตนขึ้นอยู่ → ไม่รีโหลด รอผู้เล่นติ๊ก
         if (!down) { down = Date.now(); const d = NC && NC.Online && NC.Online.lastDrop; log('หลุดการเชื่อมต่อ', d && d.words ? '(' + d.words + ')' : '', '· รอเกมต่อเอง 60 วิ'); }
         if (Date.now() - down > 60000) { clearInterval(W.__ncWD); W.__ncWD = 0; log('เกมไม่ต่อกลับเองใน 60 วิ → รีโหลดหน้าเกม'); W.location.reload(); }
       } catch (e) { /* ignore */ }
@@ -57,6 +68,7 @@
     try {
       const NC = W.NC;
       if (!NC || !NC.OnlineServers || !NC.OnlineLobby) return;
+      if (humanCheck()) { t0 = Date.now(); lastAct = Date.now(); if (Date.now() - hcSaid > 60000) { hcSaid = Date.now(); log('รอผู้เล่นติ๊กยืนยันว่าไม่ใช่บอท (Cloudflare) — ติ๊กเสร็จแล้วจะเข้าเกมต่อเอง'); } return; }
       if (Date.now() - t0 > 150000) { stop('หมดเวลา (ล็อกอินหรือยัง? ลองเลือกเองในหน้าเกม)'); reloadLater('เข้าเกมใหม่ไม่สำเร็จ'); return; }
       if (NC.OnlineWorld && NC.OnlineWorld.ready) { stop('เข้าเกมแล้ว'); rsSet({ wasIn: true, fails: 0 }); fixChannel(+cfg.channel | 0); watchDrop(); return; }
       if (Date.now() - lastAct < 1500) return;
@@ -87,11 +99,16 @@
       // เซิร์ฟเวอร์เต็ม → เกมต่อคิวและลองเข้าเองทุก ~10 วินาที (ที่นั่งหายถ้าเงียบเกิน 45 วิ)
       // ห้ามกดเข้าซ้ำ/ห้ามหมดเวลา — รอจนคิวหมดแล้วค่อยเลือกตัวละคร
       const bt = (document.body && document.body.innerText) || '';
-      if (/คิวที่\s*\d+/.test(bt) && Date.now() - qStart < 1800000) {   // ดูเฉพาะ "คิวที่ N" (คำว่า เซิร์ฟเวอร์เต็ม อย่างเดียวอาจเป็นป้ายในรายการเซิร์ฟเวอร์ ทำให้ค้างไม่เข้าเอง) และรอไม่เกิน 30 นาที
-        if (Date.now() - qSeen > 30000) log('ติดคิวเข้าเซิร์ฟเวอร์ — รอ ไม่กดซ้ำ');
-        if (!qSeen) qStart = Date.now();
-        qSeen = Date.now(); t0 = Date.now(); charTries = 0; lastAct = Date.now(); return;
-      }
+      const qm = bt.match(/คิวที่\s*(\d+)/);   // ดูเฉพาะ "คิวที่ N" (คำว่า เซิร์ฟเวอร์เต็ม อย่างเดียวอาจเป็นป้ายในรายการเซิร์ฟเวอร์)
+      if (qm) {
+        const qn = +qm[1];
+        if (qn !== qLast) { qLast = qn; qStart = Date.now(); }        // คิวยังขยับ → รอต่อได้เรื่อยๆ
+        if (Date.now() - qStart < 600000) {                            // คิวไม่ขยับเกิน 10 นาที = ค้าง → ปล่อยให้ลองเข้าใหม่
+          if (Date.now() - qSeen > 30000) log('ติดคิวเข้าเซิร์ฟเวอร์ คิวที่', qn, '— รอ ไม่กดซ้ำ (กดซ้ำจะเสียคิว)');
+          qSeen = Date.now(); t0 = Date.now(); charTries = 0; lastAct = Date.now(); W.__ncQueue = qn; return;
+        }
+        if (Date.now() - qSeen > 30000) { qSeen = Date.now(); log('คิวที่', qn, 'ไม่ขยับเกิน 10 นาที → ลองเข้าใหม่'); }
+      } else W.__ncQueue = 0;
 
       // 2) ตัวละคร (ต้องล็อกอินไว้แล้ว)
       const S = NC.OnlineLobby.slots, list = S && S.slots;

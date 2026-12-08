@@ -366,19 +366,20 @@ document.addEventListener('change', (e) => {
 });
 // ---- อัปเดตแพตช์ (เฉพาะในโปรแกรม desktop · ผู้ใช้กดเอง) ----
 let updLast = null, updHide = 0;
+const vName = (label, v) => (label ? 'v' + label + (v ? ' · ' + vTxt(v) : '') : vTxt(v));
 const vTxt = (v) => { v = String(v || 0); return v.length === 12 ? `${v.slice(6, 8)}/${v.slice(4, 6)}/${v.slice(0, 4)} ${v.slice(8, 10)}:${v.slice(10)}` : (v === '0' ? 'รุ่นที่ติดตั้ง' : v); };
 function updBar(U) {
   const bar = $('#updBar'); if (!bar) return;
   const show = U && U.available && !(U.latest && U.latest.v === updHide);
   bar.style.display = show ? 'flex' : 'none';
-  if (show) bar.innerHTML = `<b>🔄 มีอัปเดตใหม่ (${esc(vTxt(U.latest.v))})</b><span>${esc((U.latest.notes || '').split('\n')[0]).slice(0, 120)}</span>
+  if (show) bar.innerHTML = `<b>🔄 มีอัปเดตใหม่ ${esc(U.latest.label ? 'v' + U.latest.label : vTxt(U.latest.v))}</b><span>${esc((U.latest.notes || '').split('\n')[0]).slice(0, 120)}</span>
     <button id="updMore">ดูรายละเอียด / อัปเดต</button><button id="updLater">ภายหลัง</button>`;
 }
 async function updRefresh() {
   if (!window.ncApp || !window.ncApp.update) return null;
   const U = updLast = await window.ncApp.update(), b = $('#btnUpd');
-  if (!U.enabled) { b.style.display = 'none'; updBar(null); return U; }
-  b.style.display = ''; b.textContent = U.available ? '🔄 มีอัปเดต' : '🔄 อัปเดต';
+  b.style.display = '';   // แสดงเสมอในโปรแกรม (ยังไม่ได้ตั้งที่อยู่อัปเดต → กดแล้วบอกเหตุผล)
+  if (!U.enabled) { b.textContent = '🔄 อัปเดต'; b.style.background = ''; updBar(null); return U; } b.textContent = U.available ? '🔄 มีอัปเดต' : '🔄 อัปเดต';
   b.style.background = U.available ? '#1f6feb' : '';
   updBar(U); return U;
 }
@@ -388,8 +389,8 @@ async function openUpd(force) {
   updBar(U);
   const L = U.latest;
   $('#updbox').innerHTML = `<div class="mhead"><b>🔄 อัปเดตแพตช์</b><span><button data-close="updM">ปิด</button></span></div>
-    <div class="sec"><div class="frow"><label>รุ่นที่ใช้อยู่</label>${esc(vTxt(U.current))}${U.patched ? ' <span class="hint">(แพตช์)</span>' : ''}</div>
-    <div class="frow"><label>รุ่นล่าสุด</label>${L ? esc(vTxt(L.v)) : '-'}${U.checkedAt ? ` <span class="hint">เช็กเมื่อ ${new Date(U.checkedAt).toLocaleTimeString('th-TH')}</span>` : ''}</div>
+    <div class="sec"><div class="frow"><label>รุ่นที่ใช้อยู่</label>${esc(U.currentLabel ? 'v' + U.currentLabel : vTxt(U.current))}${U.patched ? ' <span class="hint">(แพตช์)</span>' : ''}</div>
+    <div class="frow"><label>รุ่นล่าสุด</label>${L ? esc(vName(L.label, L.v)) : '-'}${U.checkedAt ? ` <span class="hint">เช็กเมื่อ ${new Date(U.checkedAt).toLocaleTimeString('th-TH')}</span>` : ''}</div>
     ${U.error ? `<div class="frow" style="color:#e05555">${esc(U.error)}</div>` : ''}
     ${L && U.available ? `<div class="sec"><b>มีอะไรใหม่</b><pre style="white-space:pre-wrap;margin:6px 0">${esc(L.notes || '-')}</pre></div>
       ${L.needApp ? `<p style="color:#e0a72e">แพตช์นี้ต้องใช้โปรแกรมรุ่น ${esc(L.minApp)} ขึ้นไป · โหลดตัวติดตั้งใหม่ก่อน</p>` : `<div class="frow"><button id="updGo" class="btn-green">อัปเดตตอนนี้</button><span class="hint">ทุกจอเกมจะรีโหลดและเข้าเกมใหม่เอง (ประมาณ 1 นาที)</span></div>`}`
@@ -409,6 +410,18 @@ async function backUpd() {
 }
 setTimeout(updRefresh, 800); setInterval(updRefresh, 300000);
 
+// ชื่อตัวละครสำหรับตั้งยาแยกตัว: ที่ออนไลน์อยู่ + ที่เคยตั้งไว้
+const potCharNames = (P) => [...new Set([...state.clients.map((c) => c.data && c.data.name).filter(Boolean), ...Object.keys((P && P.chars) || {})])].sort();
+function readPotChars() {
+  const out = {};
+  document.querySelectorAll('[data-pchar]').forEach((row, i) => {
+    const nm = row.dataset.pchar, v = (id) => { const x = $('#' + id) && $('#' + id).value; return x === 'on' ? true : x === 'off' ? false : undefined; };
+    const r = v('pc_red_' + i), b = v('pc_blue_' + i), o = {};
+    if (r !== undefined) o.red = r; if (b !== undefined) o.blue = b;
+    if (Object.keys(o).length) out[nm] = o;
+  });
+  return out;
+}
 function openSettings() {
   const C = cfgOf(), P = C.potion || {}, S = C.stash || {}, mn = P.min || {}, RD = C.round || {};
   const brewOpts = (col) => [['', '— ไม่ต้ม —'], ...[['', 'เล็ก (S)'], ['_m', 'กลาง (M)'], ['_l', 'ใหญ่ (L)']].map(([sf, l]) => [col + sf, l])];
@@ -423,14 +436,17 @@ function openSettings() {
     <div class="frow"><label><input type="checkbox" id="p_enabled" ${P.enabled ? 'checked' : ''}> เปิดใช้</label><span class="hint">เช็กทุก 5 นาที ถ้าต่ำกว่าค่าที่ตั้ง จะเดินไปคราฟเอง</span></div>
     <div class="frow"><label>คราฟที่</label>${selHtml('p_place', [['bear', 'ป้าหมีหม้อดำ (แม่ครัว)'], ['coco', 'ลุงโกโก้ (ร้านค้า)']], P.place || 'bear')}</div>
     <div class="sec"><b>🔴 ยาแดง</b>
-      <div class="frow"><label><input type="checkbox" id="p_redOn" ${P.redOn !== false ? 'checked' : ''}> คราฟยาแดง</label><label>ขนาดที่ต้ม</label>${selHtml('p_red', brewOpts('red'), P.red ?? 'red_m')}
+      <div class="frow"><label><input type="checkbox" id="p_redOn" ${P.redOn !== false ? 'checked' : ''}> <b>คราฟยาแดง</b></label><label>ขนาดที่ต้ม</label>${selHtml('p_red', brewOpts('red'), P.red ?? 'red_m')}
         <label>ต้มให้ถึง</label><input type="number" id="p_redTarget" min="10" step="10" value="${P.redTarget ?? P.target ?? 100}"><span class="hint">ขวด</span></div>
       <div class="frow"><span class="hint">ไปคราฟเมื่อเหลือต่ำกว่า (0 = ไม่เช็ก)</span>${[['potions', 'S'], ['potionsM', 'M'], ['potionsL', 'L']].map(([k, l]) => `<label style="min-width:0">${l}</label><input type="number" min="0" id="m_${k}" value="${mn[k] ?? 0}">`).join('')}</div></div>
     <div class="sec"><b>🔵 ยาฟ้า</b>
-      <div class="frow"><label><input type="checkbox" id="p_blueOn" ${P.blueOn !== false ? 'checked' : ''}> คราฟยาฟ้า</label><label>ขนาดที่ต้ม</label>${selHtml('p_blue', brewOpts('blue'), P.blue ?? 'blue_m')}
+      <div class="frow"><label><input type="checkbox" id="p_blueOn" ${P.blueOn !== false ? 'checked' : ''}> <b>คราฟยาฟ้า</b></label><label>ขนาดที่ต้ม</label>${selHtml('p_blue', brewOpts('blue'), P.blue ?? 'blue_m')}
         <label>ต้มให้ถึง</label><input type="number" id="p_blueTarget" min="10" step="10" value="${P.blueTarget ?? P.target ?? 100}"><span class="hint">ขวด</span></div>
       <div class="frow"><span class="hint">ไปคราฟเมื่อเหลือต่ำกว่า (0 = ไม่เช็ก)</span>${[['spPotions', 'S'], ['spPotionsM', 'M'], ['spPotionsL', 'L']].map(([k, l]) => `<label style="min-width:0">${l}</label><input type="number" min="0" id="m_${k}" value="${mn[k] ?? 0}">`).join('')}</div></div>
-    <div class="frow"><span class="hint">ต้มทีละ 10 ขวด · ปุ่ม 🔴/🔵 ในการ์ดสั่งคราฟแยกสีได้</span></div></div>
+    <div class="sec"><b>👤 แยกรายตัวละคร</b> <span class="hint">ตัวไหนไม่ต้องใช้ยา (เช่น สายตีธรรมดาไม่ใช้ยาฟ้า) ตั้งเป็น "ไม่คราฟ" เฉพาะตัวนั้น · "ตามค่าหลัก" = ใช้ติ๊กด้านบน</span>
+      ${potCharNames(P).map((nm, i) => { const C = (P.chars || {})[nm] || {}, o = (v) => (v === true ? 'on' : v === false ? 'off' : ''), opts = [['', 'ตามค่าหลัก'], ['on', 'คราฟ'], ['off', 'ไม่คราฟ']];
+        return `<div class="frow" data-pchar="${esc(nm)}"><label style="min-width:130px">${esc(nm)}</label><span>🔴</span>${selHtml('pc_red_' + i, opts, o(C.red))}<span>🔵</span>${selHtml('pc_blue_' + i, opts, o(C.blue))}</div>`; }).join('') || '<div class="hint">ยังไม่มีตัวละครออนไลน์</div>'}</div>
+    <div class="frow"><span class="hint">ไม่ติ๊กสีไหน = ไม่คราฟ/ไม่เสียเงินกับยาสีนั้นเลย ทั้งตอนยาใกล้หมดและรอบขายของ (เช่น สายตีธรรมดาไม่ใช้มานา → เอาติ๊ก "คราฟยาฟ้า" ออก) · ต้มทีละ 10 ขวด · ปุ่ม 🔴/🔵 ในการ์ดสั่งคราฟแยกสีได้</span></div></div>
     <h3>☠ ตายแล้ว</h3><div class="sec">
     <div class="frow"><label><input type="checkbox" id="d_enabled" ${(C.death || {}).enabled ? 'checked' : ''}> ตายแล้วกลับเมืองเอง (กดปุ่มฟื้นให้ถ้าค้าง) และวาร์ปกลับมาฟาร์มที่เดิม</label></div>
     <div class="frow"><label><input type="checkbox" id="d_autoOn" ${(C.death || {}).autoOn !== false ? 'checked' : ''}> เปิด AUTO ต่อ (ถ้าเปิดอยู่ก่อนตาย)</label></div>
@@ -462,7 +478,7 @@ function openSettings() {
 function saveSettings() {
   const n = (id) => +$('#' + id).value, st = (k) => ({ grade: n('s_' + k + '_grade'), rarity: n('s_' + k + '_rarity'), opt: n('s_' + k + '_opt'), score: n('s_' + k + '_score'), luck: n('s_' + k + '_luck') });
   const min = {}; for (const [k] of POTS) min[k] = Math.max(0, n('m_' + k) | 0);
-  const next = { potion: { enabled: $('#p_enabled').checked, place: $('#p_place').value, red: $('#p_red').value, blue: $('#p_blue').value, target: Math.max(10, n('p_redTarget') | 0), redOn: $('#p_redOn').checked, blueOn: $('#p_blueOn').checked, redTarget: Math.max(10, n('p_redTarget') | 0), blueTarget: Math.max(10, n('p_blueTarget') | 0), min },
+  const next = { potion: { enabled: $('#p_enabled').checked, place: $('#p_place').value, red: $('#p_red').value, blue: $('#p_blue').value, target: Math.max(10, n('p_redTarget') | 0), redOn: $('#p_redOn').checked, blueOn: $('#p_blueOn').checked, redTarget: Math.max(10, n('p_redTarget') | 0), blueTarget: Math.max(10, n('p_blueTarget') | 0), min, chars: readPotChars() },
     death: { enabled: $('#d_enabled').checked, autoOn: $('#d_autoOn').checked },
     returnToLead: $('#c_ret').checked,
     round: { enabled: $('#r_enabled').checked, at: Math.max(50, Math.min(100, n('r_at') | 0 || 90)), mode: $('#r_mode').value, repair: $('#r_repair').checked, potionsFirst: $('#r_potions').checked, sellMats: $('#r_mats').checked, resume: $('#r_resume').checked, autoOn: $('#r_autoOn').checked },
@@ -670,7 +686,21 @@ const GUIDE = [
   ['⚙ ตั้งค่า', 'เกณฑ์น้ำหนัก ขั้นต่ำยา กฎเก็บ/ขาย ตาย→กลับฟาร์ม และแจ้งเตือนมือถือ'],
   ['🖥 เลือก browser', 'เลือกว่าจะแสดงการ์ดของจอไหนบ้าง (สูงสุด 12)'],
   ['▶ Start / ⏹ (แถบเปิดจอเกม)', 'เปิด/ปิดหน้าต่างเกมของแต่ละจอ · ติ๊ก "ไม่ล็อกเซิร์ฟ" ถ้าอยากเลือกเซิร์ฟเวอร์เอง'],
+  ['🌐 เปิดในเบราว์เซอร์', 'ทางเลือกเมื่อหน้าต่างในโปรแกรมติด Cloudflare · เปิด Chrome หรือ Brave ปกติแยกโปรไฟล์ต่อจอ ใช้คู่กับ Tampermonkey'],
 ];
+INFO.chrome = { title: '🌐 เปิดเกมใน Chrome/Brave + Tampermonkey', html: `
+<div class="sec"><b>เลือกเบราว์เซอร์</b><div class="hint">ช่องเลือกหน้าปุ่ม: อัตโนมัติ (Chrome ก่อน ไม่มีค่อยใช้ Brave) · Chrome · Brave · โปรไฟล์ของ Chrome กับ Brave แยกกัน ถ้าเปลี่ยนต้องล็อกอินและติดตั้งใหม่ · Brave: ถ้าเกมหรือหน้า Cloudflare โหลดไม่ขึ้น กดไอคอนสิงโตบนแถบที่อยู่แล้วปิด Shields เฉพาะ play.nightcamp.app</div></div>
+<div class="sec"><b>ใช้เมื่อไหร่</b><div class="hint">เมื่อหน้าต่างเกมในโปรแกรมติดด่าน Cloudflare แต่เข้าผ่าน Chrome ได้ · โปรแกรมต้องเปิดค้างไว้ (เป็นตัวรับข้อมูลให้ Dashboard)</div></div>
+<div class="sec"><b>ครั้งแรกของแต่ละจอ (ทำครั้งเดียว)</b><div class="hint" style="line-height:1.7">
+1. กดปุ่ม <span class="k">จอ N</span> · จะเปิดเบราว์เซอร์หน้าต่างใหม่ (โปรไฟล์ของจอนั้น) มา 3 แท็บ<br>
+2. แท็บ Tampermonkey → กด <b>เพิ่มใน Chrome</b> (Add to Chrome / Add to Brave) → <b>เพิ่มส่วนขยาย</b><br>
+3. เปิดสิทธิ์สคริปต์: คลิกขวาไอคอน Tampermonkey → <b>จัดการส่วนขยาย</b> → เปิด <b>อนุญาตสคริปต์ของผู้ใช้</b> (Allow User Scripts) · Chrome รุ่นเก่าให้เปิด <b>โหมดนักพัฒนาซอฟต์แวร์</b> มุมขวาบนของหน้า chrome://extensions แทน<br>
+4. แท็บ <b>nightcamp-sender.user.js</b> → รีโหลด (F5) → Tampermonkey จะขึ้นหน้าติดตั้ง → กด <b>ติดตั้ง</b> (Install)<br>
+5. แท็บเกม → รีโหลด → ติ๊กยืนยัน Cloudflare เอง → ล็อกอิน เลือกเซิร์ฟ ตัวละคร CH เอง<br>
+6. การ์ดจอนั้นจะขึ้นใน Dashboard ภายในไม่กี่วินาที</div></div>
+<div class="sec"><b>ครั้งต่อไป</b><div class="hint">กดปุ่มจอ N → เปิดหน้าเกมทันที · สคริปต์ทำงานเอง · ล็อกอินยังจำไว้ในโปรไฟล์นั้น</div></div>
+<div class="sec"><b>อัปเดตสคริปต์</b><div class="hint">หลังกด 🔄 อัปเดต ในโปรแกรม Tampermonkey จะดึงสคริปต์ใหม่จากโปรแกรมเองตามรอบ · อยากได้ทันที: เปิดแท็บ http://127.0.0.1:8765/nightcamp-sender.user.js แล้วกดอัปเดต</div></div>
+<div class="sec"><b>ข้อจำกัดเทียบกับหน้าต่างในโปรแกรม</b><div class="hint">ไม่มีเข้าเกมอัตโนมัติ · ไม่มีรีโหลดเองเมื่อหลุด · ขายวัสดุอาจต้องเปิดร้านเอง · ปุ่ม ▶ Start/ขนาดจอ ใช้กับ Chrome ไม่ได้ (ปรับขนาดหน้าต่าง Chrome เอง) · แต่ละจอควรใช้ปุ่มเดิมทุกครั้ง เพราะล็อกอินแยกตามโปรไฟล์</div></div>` };
 function showInfo(key) {
   const box = $('#infobox'), it = INFO[key];
   box.innerHTML = key === 'guide'
@@ -753,7 +783,7 @@ document.addEventListener('click', async (e) => {
         if (c && (t.screens || (t.screens = {}))[m] !== c.data.screen) { t.screens[m] = c.data.screen; ch = true; } }
       if (ch) saveSquad(Q);
     }
-    const TQ = squadCfg().teams, s = JSON.stringify([running, cfg.server, cfg.free, cfg.ch, cfg.chars, cfg.res, cfg.adv, TQ]);
+    const TQ = squadCfg().teams, s = JSON.stringify([running, cfg.server, cfg.free, cfg.ch, cfg.chars, cfg.res, cfg.adv, TQ, cfg.browser, cfg.chromeN]);
     if (s === sig) return; sig = s;
     let h = `<b>🎮 เปิดจอเกม</b> <label>เซิร์ฟเวอร์ <input id="lsrv" size="9" value="${esc(cfg.server)}" ${cfg.free ? 'disabled' : ''}></label> <label title="ไม่เลือกเซิร์ฟเวอร์ให้ เข้าเซิร์ฟเวอร์ไหนก็ได้เอง (freestyle)"><input type="checkbox" id="lfree" ${cfg.free ? 'checked' : ''}> ไม่ล็อกเซิร์ฟ (เลือกเองได้)</label> <label title="เลือกแชแนล (CH) เดียวกันทุกจอก่อนเข้าเกมทุกครั้ง · 0 = อัตโนมัติ · ถ้า CH เต็มหรือเพิ่งออกจากเกม เกมจะพาเข้า CH อื่นแทน">แชแนล CH <input type="number" id="lch" min="0" max="999" style="width:62px" value="${cfg.ch | 0}"> <span class="hint">(0 = อัตโนมัติ)</span></label>`;
     const runN = new Set(running.map((x) => x.n));
@@ -776,6 +806,10 @@ document.addEventListener('click', async (e) => {
         <button data-lset="${n}" title="ตั้งขนาดตามที่กรอก (กว้าง 100–7680 · สูง 60–4320)">ตั้ง</button>
         <button data-lgo="${n}" data-run="${on ? 1 : 0}">${on ? '⏹ ปิด' : '▶ Start'}</button></span>`;
     }
+    const bw = cfg.browser || 'auto', bwName = { auto: 'เบราว์เซอร์', chrome: 'Chrome', brave: 'Brave' }[bw] || 'เบราว์เซอร์';
+    h += `<div class="frow" style="width:100%"><b>🌐 เปิดในเบราว์เซอร์</b> <select id="lbrowser" title="อัตโนมัติ = ใช้ Chrome ถ้ามี ไม่มีค่อยใช้ Brave · โปรไฟล์ Chrome กับ Brave แยกกัน (ต้องล็อกอิน/ติดตั้งแยก)">${[['auto', 'อัตโนมัติ'], ['chrome', 'Chrome'], ['brave', 'Brave']].map(([k, l]) => `<option value="${k}" ${k === bw ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="hint">ใช้เมื่อหน้าต่างในโปรแกรมติด Cloudflare · โปรไฟล์แยกต่อจอ</span> `
+      + Array.from({ length: Math.max(4, cfg.chromeN | 0) }, (_, i) => `<button data-chrome="${i + 1}" title="เปิด ${bwName} โปรไฟล์ของจอ ${i + 1}">${bwName === 'เบราว์เซอร์' ? '🌐' : bwName} จอ ${i + 1}</button>`).join(' ')
+      + ` <button data-chromemore title="เพิ่มปุ่มจอ (สูงสุด 12)">＋</button> <button data-info="chrome">วิธีติดตั้ง</button> <span class="hint" id="chromeMsg"></span></div>`;
     box.innerHTML = h;
   }
   async function poll() { try { running = await window.ncApp.status(); } catch (e) {} draw(); }
@@ -803,6 +837,20 @@ document.addEventListener('click', async (e) => {
         await window.ncApp.start(n, Object.assign({ server: cfg.free ? '' : cfg.server, char: cfg.chars[n] | 0, channel: cfg.ch | 0 }, wh(n))); poll(); await new Promise((r) => setTimeout(r, 3000)); }
       sig = ''; return poll();
     }
+    if (e.target.closest('[data-chromemore]')) { cfg.chromeN = Math.min(12, Math.max(4, cfg.chromeN | 0) + 1); save(); sig = ''; return draw(); }
+    const cb = e.target.closest('[data-chrome]');
+    if (cb) {
+      const n = +cb.dataset.chrome, msg = (t) => { const m = $('#chromeMsg'); if (m) m.textContent = t; };
+      cb.disabled = true;
+      try {
+        const r = await (await fetch('/api/chrome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n, browser: cfg.browser || 'auto' }) })).json();
+        if (!r.ok) msg('⚠ ' + (r.error || 'เปิดไม่ได้'));
+        else if (r.first) { msg(`เปิด ${r.name} จอ ${n} ครั้งแรก · ทำตามวิธีติดตั้ง`); showInfo('chrome'); }
+        else msg(`เปิด ${r.name} จอ ${n} แล้ว`);
+      } catch (err) { msg('⚠ ติดต่อโปรแกรมไม่ได้'); }
+      setTimeout(() => { cb.disabled = false; }, 3000);
+      return;
+    }
     const st = e.target.closest('[data-lset]'); if (st) return applyCustom(+st.dataset.lset);
     const b = e.target.closest('[data-lgo]'); if (!b) return;
     const n = +b.dataset.lgo;
@@ -811,6 +859,7 @@ document.addEventListener('click', async (e) => {
     poll();
   });
   box.addEventListener('change', async (e) => {
+    if (e.target.id === 'lbrowser') { cfg.browser = e.target.value; save(); sig = ''; draw(); }
     if (e.target.id === 'lch') { cfg.ch = Math.max(0, Math.min(999, +e.target.value | 0)); save(); }
     if (e.target.id === 'ladv') { cfg.adv = e.target.checked; save(); sig = ''; draw(); }
     if (e.target.id === 'lfree') { cfg.free = e.target.checked; save(); sig = ''; draw(); }

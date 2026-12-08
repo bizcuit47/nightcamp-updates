@@ -3,6 +3,13 @@
   const SERVER = 'http://127.0.0.1:8765';
   const EVERY_MS = 2000;
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  // เปิดผ่านปุ่ม 🌐 Chrome จอ N: โปรแกรมเปิดหน้า 127.0.0.1:8765/go?n=N ก่อน → จำเลขจอไว้ในโปรไฟล์นั้น (Tampermonkey) แล้วค่อยเข้าเกม
+  if (/^http:\/\/(127\.0\.0\.1|localhost):\d+\/go/.test(String(W.location.href))) {
+    const n = +new URLSearchParams(W.location.search).get('n') || 0;
+    if (n > 0 && n <= 12 && typeof GM_setValue === 'function') GM_setValue('ncdash_scr', n);
+    return;
+  }
+  if (!W.__ncScreen) { try { const v = typeof GM_getValue === 'function' ? +GM_getValue('ncdash_scr', 0) || 0 : 0; if (v > 0 && v <= 12) W.__ncScreen = v; } catch (e) { /* ignore */ } }
 
   // id ประจำแท็บนี้ (แต่ละแท็บ/หน้าต่างได้ id ไม่ซ้ำ แม้อยู่โปรไฟล์เดียวกัน; รีเฟรชแล้ว id เดิม)
   let id = '';
@@ -153,6 +160,7 @@
   // ---------- งานอัตโนมัติ: คราฟยา / เก็บของเข้าคลัง (เรียกฟังก์ชันของเกมเอง เหมือนกดเมนู) ----------
   let cfg = {};                       // ค่าตั้งค่าจาก dashboard (ได้มากับการส่งข้อมูลทุกรอบ)
   let job = null;                     // { kind, t0 }  ทำทีละงาน
+  let refillPauseUntil = 0;           // วัสดุ/เหรียญไม่พอคราฟ → ไม่ไปคราฟยาอัตโนมัติจนถึงเวลานี้
   let wf = null;                      // รอเดินไปหา lead หลังวาร์ป
   const JOB_TIMEOUT_MS = 4 * 60 * 1000;
   const LOGQ = [];   // บันทึกล่าสุดของตัวส่ง (ส่งให้ dashboard/MCP อ่านย้อนหลังได้)
@@ -181,18 +189,48 @@
   function goCamp(g, next) {
     const NC = W.NC;
     if (g.mapId === 'camp') return next();
-    const a = NC.Econ && NC.Econ.warp ? NC.Econ.warp(g, 'camp', { auto: true }) : null;
-    if (!a) { logj('วาร์ปไปแคมป์ไม่ได้ (เหรียญไม่พอ/เพิ่งวาร์ป) → เดินแทน'); return next(); }
     logj('วาร์ปไปแคมป์…');
-    const t0 = Date.now(), j0 = job;
-    const iv = setInterval(() => {
-      const gg = G_();
-      if (!job || job !== j0) return clearInterval(iv);
-      if (gg && gg.mapId === 'camp' && gg.player && gg.player.dead <= 0) { clearInterval(iv); logj('ถึงแคมป์แล้ว'); setTimeout(() => { if (job === j0) next(); }, 1500); }
-      else if (Date.now() - t0 > 20000) { clearInterval(iv); logj('วาร์ปนานเกินไป → เดินแทน'); next(); }
-    }, 500);
+    const j0 = job;
+    warpTo('camp', (ok) => {
+      if (job !== j0) return;
+      if (!ok) { logj('วาร์ปไปแคมป์ไม่ได้ → เดินแทน'); return next(); }
+      logj('ถึงแคมป์แล้ว'); setTimeout(() => { if (job === j0) next(); }, 1500);
+    });
   }
 
+  // ปิดหน้าต่างที่เปิดค้าง (ร้าน/คลัง/คราฟ/กระเป๋า ฯลฯ) ก่อนกลับไปฟาร์ม
+  function closeAllWin(why) {
+    const NC = W.NC, g = G_(), doc = W.document; let n = 0;
+    try { for (const el of doc.querySelectorAll('#sq .win[data-sq]')) { if (!el.hidden && el.getClientRects().length) { try { if (NC.SQ.close(el.dataset.sq)) n++; } catch (e) { /* ignore */ } } } } catch (e) { /* ignore */ }
+    try { if (NC.CraftGo && NC.CraftGo.isOpen && NC.CraftGo.isOpen()) { NC.CraftGo.close(); n++; } } catch (e) { /* ignore */ }
+    for (const k of ['shop', 'inv', 'journal']) { try { const el = doc.getElementById(k === 'shop' ? 'shopwin' : k); if (el && !el.hidden && NC.HUD && NC.HUD.panel) { NC.HUD.panel(k, false); n++; } } catch (e) { /* ignore */ } }
+    try { if (g) g.paused = false; } catch (e) { /* ignore */ }
+    if (n) logj('ปิดหน้าต่างที่เปิดค้าง ' + n + ' อัน' + (why ? ' (' + why + ')' : ''));
+  }
+  // วาร์ปแบบลองซ้ำ: เกมไม่ให้วาร์ปถ้าเพิ่งวาร์ป <1.5 วิ / ยังนับว่าตายอยู่ / เซิร์ฟเวอร์ไม่ตอบ → ลองใหม่ทุก 3 วิ (สูงสุด 5 ครั้ง) และรอแมพเปลี่ยนจริง
+  //  ลองครบแล้วยังไม่ได้ → ok=false (ให้ผู้เรียกเดินแทน) · เหรียญไม่พอ → บอกเหตุผลแล้วเดินเลย
+  function warpTo(map, cb) {
+    const j0 = job; let tries = 0;
+    const attempt = () => {
+      if (job !== j0) return;
+      const NC = W.NC, g = G_(), p = g && g.player;
+      if (!g || !p) return setTimeout(attempt, 1000);
+      if (g.mapId === map) return cb(true);
+      let cost = null; try { const T = NC.OnlineWorld.snap.self.travel; cost = T && T.costs ? T.costs[map] : null; } catch (e) { /* ignore */ }
+      if (cost != null && (p.coins | 0) < cost) { logj('วาร์ปไป ' + map + ' ไม่ได้: เหรียญไม่พอ (ต้องใช้ ' + cost + ')'); return cb(false); }
+      tries++;
+      const a = p.dead > 0 ? null : (NC.Econ && NC.Econ.warp ? NC.Econ.warp(g, map, { auto: true }) : null);
+      if (!a) { if (tries >= 5) { logj('วาร์ปไป ' + map + ' ไม่สำเร็จ ' + tries + ' ครั้ง'); return cb(false); } return setTimeout(attempt, 3000); }
+      const t0 = Date.now();
+      const iv = setInterval(() => {
+        if (job !== j0) return clearInterval(iv);
+        const gg = G_();
+        if (gg && gg.mapId === map) { clearInterval(iv); return cb(true); }
+        if (Date.now() - t0 > 15000) { clearInterval(iv); if (tries >= 3) { logj('วาร์ปแล้วแมพไม่เปลี่ยน ' + tries + ' ครั้ง'); return cb(false); } logj('วาร์ปแล้วแมพไม่เปลี่ยน ลองใหม่'); attempt(); }
+      }, 500);
+    };
+    attempt();
+  }
   function followLead() {
     try {
       const NC = W.NC, PN = NC.PartyNet, R = PN.roster();
@@ -204,10 +242,16 @@
 
   // --- คราฟยาแดง/ยาฟ้า ---
   // ยาแดง/ยาฟ้าแยกกัน: เปิด/ปิด และเป้าหมายต่อสี
+  // คราฟสีนี้ไหม: ตั้งแยกรายตัวละครได้ (potion.chars[ชื่อ].red/blue = true/false) ไม่ได้ตั้ง → ใช้ค่าหลัก redOn/blueOn
+  function potOn(P, color) {
+    const g = G_(), nm = g && g.player && g.player.name, C = (P.chars || {})[nm];
+    if (C && typeof C[color] === 'boolean') return C[color];
+    return P[color + 'On'] !== false;
+  }
   function brewItems(P, which) {
     const wh = which || 'both', items = [];
-    if ((wh === 'both' || wh === 'red') && P.redOn !== false && P.red) items.push({ id: P.red, target: +P.redTarget || +P.target || 100 });
-    if ((wh === 'both' || wh === 'blue') && P.blueOn !== false && P.blue) items.push({ id: P.blue, target: +P.blueTarget || +P.target || 100 });
+    if ((wh === 'both' || wh === 'red') && potOn(P, 'red') && P.red) items.push({ id: P.red, target: +P.redTarget || +P.target || 100 });
+    if ((wh === 'both' || wh === 'blue') && potOn(P, 'blue') && P.blue) items.push({ id: P.blue, target: +P.blueTarget || +P.target || 100 });
     return items;
   }
   function startRefill(why, which) {
@@ -223,6 +267,9 @@
     logj('(' + why + ') ไปคราฟยาที่', at.n);
     emit('potion', 'ยาใกล้หมด/สั่งคราฟ: ' + why + ' → กำลังไปคราฟยา');
     goCamp(g, () => { if (!job) return; if (!walk(G_(), 'camp', at.x, at.y, 150, doBrew)) endJob('เดินไปไม่ได้ตอนนี้'); });
+    // กันค้าง "กำลังคราฟยา" ทั้งที่ยังอยู่แมพฟาร์ม: 2 นาทียังไม่ถึงแคมป์ → ยกเลิกแล้วกลับไปฟาร์มต่อ
+    const jr = job;
+    setTimeout(() => { if (job === jr && !jr.brewScheduled && (G_() || {}).mapId !== 'camp') { try { W.NC.Travel.stop('ncdash'); } catch (e) { /* ignore */ } endJob('ไปแคมป์เพื่อคราฟยาไม่สำเร็จใน 2 นาที (ยกเลิก)'); } }, 120000);
     return true;
   }
   function brewPageVisible() {
@@ -234,7 +281,7 @@
     return !!(C && C.isOpen && C.isOpen() && C.at && C.at() === 'brew' &&
       visible(W.document.querySelector('#cg-page [data-brew]')));
   }
-  // ติดการต่อสู้ (เกมห้ามคราฟจนกว่าจะไม่ตี/ไม่โดนตี 8 วิ: NC.CraftGo.state → code 'fight') → รอจนพร้อม แล้วรอเผื่ออีก 2 วิ ค่อยทำต่อ
+  // ติดการต่อสู้ (เกมห้ามคราฟจนกว่าจะไม่ตี/ไม่โดนตี 8 วิ: NC.CraftGo.state → code 'fight') → รอจนพร้อม แล้วรอเผื่ออีก 5 วิ ค่อยทำต่อ
   function craftQuiet(j0, done, fail) {
     const t0 = Date.now(); let said = 0, okAt = 0;
     const tick = () => {
@@ -247,7 +294,7 @@
         if (Date.now() - said > 5000) { said = Date.now(); logj('ติดการต่อสู้ รออีก', s.left || '?', 'วิ ก่อนคราฟ'); }
       } else {
         if (!okAt) okAt = Date.now();
-        if (Date.now() - okAt >= 2000) return done();
+        if (Date.now() - okAt >= 5000) return done();   // เกมบอกพร้อมแล้ว รอเผื่ออีก 5 วิ (เซิร์ฟเวอร์ยังนับว่าต่อสู้อยู่ได้)
       }
       setTimeout(tick, 500);
     };
@@ -293,7 +340,8 @@
     const pendingJob = job;
     if (!pendingJob || pendingJob.kind !== 'refill') return;
     const P = cfg.potion || {}, items = brewItems(P, pendingJob.which);
-    let index = 0, remaining = null;
+    let index = 0, remaining = null, made = 0, short = false;
+    const why = [];   // เหตุผลที่คราฟไม่ได้ (ไว้แจ้งเตือน Discord/มือถือ)
     const nextBrew = () => {
       if (job !== pendingJob) return;
       const NC = W.NC, g = G_(), p = g && g.player;
@@ -317,6 +365,15 @@
           }
           if (!plan || !plan.ok) {
             logj('ข้าม', R.q.name, 'มี', p[R.q.key] | 0, 'เป้า', target, needed <= 0 ? '(ครบเป้าแล้ว)' : '(วัสดุ/เหรียญไม่พอ)', plan || 'ไม่มีแผนคราฟ');
+            if (needed > 0) {
+              short = true;
+              // บอกให้ชัดว่าขาดเหรียญหรือวัสดุ: ดูจากแผนคราฟ 1 ชุด (coins = เหรียญที่ต้องใช้, short = วัสดุที่ขาด)
+              let one = null; try { one = NC.Brew.plan(p, id, 1); } catch (e) { /* ignore */ }
+              const have = p.coins | 0, cost = one && +one.coins || 0, miss = one && +one.short || 0, bits = [];
+              if (cost > have) bits.push('เหรียญไม่พอ (ต้องใช้ ' + cost + ' มี ' + have + ')');
+              if (miss > 0) bits.push('วัสดุไม่พอ (ขาด ' + miss + ' ชิ้น)');
+              why.push(R.q.name + ': ' + (bits.join(', ') || 'วัสดุ/เหรียญไม่พอ'));
+            }
             index++; remaining = null; continue;
           }
           const online = NC.Online && NC.Online.enabled, world = NC.OnlineWorld;
@@ -357,6 +414,7 @@
             if ((player[R.q.key] | 0) >= before + batches * per || (confirmed && Date.now() - sentAt >= 1500)) {
               detach();
               logj('ยืนยันคราฟสำเร็จ', R.q.name, 'x' + batches * per);
+              made++;
               remaining -= batches;
               if (remaining <= 0) { index++; remaining = null; }
               // Let the game's pending-result handler finish before the next request.
@@ -373,6 +431,8 @@
           return;
         }
         if (!(job && (job.parent || (job.ret && job.ret.spot)))) followLead();
+        // คราฟไม่ได้สักขวดเพราะวัสดุ/เหรียญไม่พอ → กลับไปฟาร์ม และพักการเช็กยา 30 นาที (กันวิ่งไปแคมป์ซ้ำทุก 5 นาที)
+        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('⚠️ คราฟยาไม่ได้ · ' + (why.join(' · ') || 'วัสดุ/เหรียญไม่พอ') + ' → กลับไปฟาร์มต่อ (พักเช็กยา 30 นาที)'); }
         endJob('คราฟยาเสร็จ');
       } catch (e) { endJob('คราฟยาเกิดข้อผิดพลาด: ' + e.message); }
     };
@@ -383,7 +443,7 @@
     const P = cfg.potion || {}, g = G_(), p = g && g.player;
     if (!p) return { lr: [], lb: [] };
     const lowOf = (keys) => keys.filter((k) => +(P.min || {})[k] > 0 && (p[k] | 0) < +P.min[k]);
-    return { lr: P.redOn !== false ? lowOf(['potions', 'potionsM', 'potionsL']) : [], lb: P.blueOn !== false ? lowOf(['spPotions', 'spPotionsM', 'spPotionsL']) : [] };
+    return { lr: potOn(P, 'red') ? lowOf(['potions', 'potionsM', 'potionsL']) : [], lb: potOn(P, 'blue') ? lowOf(['spPotions', 'spPotionsM', 'spPotionsL']) : [] };
   }
   // ปุ่มเดียว ตัดสินใจเอง: ของเต็ม → ทำครบ (คราฟยา→ซ่อม→เก็บ/ขาย→ขายวัสดุ→กลับฟาร์ม)
   //                       ยาหมด/ใกล้หมด (ของไม่เต็ม) → คราฟยาแล้วกลับฟาร์ม · ไม่เข้าเงื่อนไขอะไร → ทำครบ
@@ -425,7 +485,7 @@
       logj('วน: ของเต็ม'); return startRound('วน: ของเต็ม');
     }
     const { lr, lb } = lowPotions();
-    if ((lr.length || lb.length) && now - loopT.refill > 5 * 60 * 1000) {
+    if ((lr.length || lb.length) && now - loopT.refill > 5 * 60 * 1000 && now >= refillPauseUntil) {
       loopT.refill = now; logj('วน: ยาใกล้หมด');
       return startRefill('วน: ยาใกล้หมด', lr.length && lb.length ? 'both' : lr.length ? 'red' : 'blue');
     }
@@ -443,7 +503,7 @@
     if (halted) return;
     const P = cfg.potion; if (!P || !P.enabled || job) return;
     const g = G_(), p = g && g.player; if (!p || p.dead > 0) return;
-    if (Date.now() - lastRefillCheck < 5 * 60 * 1000) return;   // เช็กใหม่ทุก 5 นาที กันวนซ้ำ
+    if (Date.now() - lastRefillCheck < 5 * 60 * 1000 || Date.now() < refillPauseUntil) return;   // เช็กใหม่ทุก 5 นาที กันวนซ้ำ
     const { lr, lb } = lowPotions();
     if (lr.length || lb.length) { lastRefillCheck = Date.now(); startRefill('ยาต่ำกว่าที่ตั้ง: ' + lr.concat(lb).join(','), lr.length && lb.length ? 'both' : lr.length ? 'red' : 'blue'); }
   }
@@ -529,7 +589,8 @@
   }
   const takeEvents = () => EVQ.splice(0, EVQ.length);
   const spotKey = () => 'ncdash_spot_' + (+W.__ncScreen || 0);
-  function loadSpot() { try { return JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { return null; } }
+  let srvSpot = null;   // จุดฟาร์มที่โปรแกรมจำไว้ตามชื่อตัวละคร (ใช้เมื่อโปรไฟล์/จอนี้ยังไม่เคยบันทึก)
+  function loadSpot() { let s = null; try { s = JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { /* ignore */ } return s || srvSpot; }
   function saveSpot() {
     const g = G_(), p = g && g.player;
     if (!p) return null;
@@ -733,13 +794,13 @@
     };
     const finishBack = () => {
       if (job !== pendB) return;   // ถูกสั่งหยุดแล้ว ห้ามเปิด AUTO/ทำต่อ
+      closeAllWin();
       if (wasAuto && R.autoOn !== false && NC.Auto && !NC.Auto.on) { try { NC.Auto.toggle(G_()); } catch (e) { /* ignore */ } }
       emit('round', 'กลับจุดฟาร์มแล้ว' + (wasAuto ? ' เปิด AUTO ต่อ' : ''), true); endJob();
     };
+    closeAllWin('กลับจุดฟาร์ม');
     if (g.mapId !== spot.map) {
-      const a = NC.Econ && NC.Econ.warp ? NC.Econ.warp(g, spot.map, { auto: true }) : null;
-      if (!a) logj('วาร์ปไปจุดฟาร์มไม่ได้ (เหรียญไม่พอ/เพิ่งวาร์ป) → เดินแทน');
-      return waitFor(() => G_().mapId === spot.map, a ? 20000 : 1000, go);
+      return warpTo(spot.map, (ok) => { if (job !== pendB) return; if (!ok) logj('วาร์ปไปจุดฟาร์มไม่ได้ → เดินแทน'); go(); });
     }
     go();
   }
@@ -777,12 +838,18 @@
   function deathWatch() {
     const g = G_(), p = g && g.player, NC = W.NC; if (!p || !NC) return;
     if (halted) { if ((p.dead || 0) > 0 && dth.alive) { dth.alive = false; dth.deadAt = Date.now(); dth.ret = null; } else if (!(p.dead > 0)) dth.alive = true; return; }   // หยุดอยู่: ไม่กดฟื้น/ไม่กลับฟาร์มเอง
-    const D = cfg.death || {};
+    const D = Object.assign({}, cfg.death || {}); if (loopOn) { D.enabled = true; if (D.autoOn === undefined) D.autoOn = true; }   // Full Loop เปิด = ตายแล้วฟื้นและกลับฟาร์มเสมอ
     if ((p.dead || 0) > 0) {
-      if (dth.alive) { dth.alive = false; dth.deadAt = Date.now(); dth.ret = { spot: loadSpot() || dth.last.spot, wasAuto: dth.last.wasAuto }; }
-      if (D.enabled && Date.now() - dth.deadAt > 8000 && Date.now() - dth.clicked > 5000) {   // เกมไม่ฟื้นให้เอง → กดปุ่มกลับเมือง/ฟื้นที่ขึ้นอยู่
-        const b = clickText(/กลับเมือง|ฟื้นที่ค่าย|กลับค่าย|ฟื้นคืน/);
-        if (b) { dth.clicked = Date.now(); logj('กดปุ่มกลับเมืองให้'); b.click(); }
+      if (dth.alive) {
+        dth.alive = false; dth.deadAt = Date.now(); dth.ret = { spot: loadSpot() || dth.last.spot, wasAuto: dth.last.wasAuto || (job && job.ret && job.ret.wasAuto) || false };
+        if (job) { logj('ตายระหว่างงาน ' + job.kind + ' → ยกเลิกงาน'); try { W.NC.Travel.stop('ncdash'); } catch (e) { /* ignore */ } job = null; wf = null; }   // งานค้างทำให้ฟื้นแล้วไม่กลับฟาร์ม
+      }
+      if (D.enabled && Date.now() - dth.deadAt > 6000 && Date.now() - dth.clicked > 5000) {   // ฟื้นที่ค่ายด้วยปุ่มของเกมเอง (NC.P3Fallen.go = ปุ่ม "กลับค่าย" บนหน้าหมดแรง) · ไม่มี → หาปุ่มจากข้อความ
+        dth.clicked = Date.now();
+        let ok = false;
+        try { if (NC.P3Fallen && NC.P3Fallen.go) { NC.P3Fallen.go(); ok = true; } } catch (e) { ok = false; }
+        if (!ok) { const b = clickText(/กลับเมือง|ฟื้นที่ค่าย|กลับค่าย|ฟื้นคืน|ฟื้นที่แคมป์/); if (b) { b.click(); ok = true; } }
+        logj(ok ? 'หมดแรง → กดกลับค่ายให้' : 'หมดแรง แต่ไม่พบปุ่มกลับค่าย');
       }
       return;
     }
@@ -795,10 +862,10 @@
         else { const ep = stopEpoch; setTimeout(() => {
           const gg = G_();
           if (ep !== stopEpoch) return;   // ถูกสั่งหยุดระหว่างรอ
-          if (job || !gg || !gg.player || gg.player.dead > 0 || !(cfg.death || {}).enabled) return;
+          if (job || !gg || !gg.player || gg.player.dead > 0 || !(cfg.death || {}).enabled && !loopOn) return;
           job = { kind: 'death', t0: Date.now(), timeout: 5 * 60 * 1000 };
           emit('round', 'ตายแล้ว กำลังกลับจุดฟาร์ม', true);
-          roundBack({ resume: true, autoOn: (cfg.death || {}).autoOn }, ret.spot, ret.wasAuto);
+          roundBack({ resume: true, autoOn: loopOn ? true : (cfg.death || {}).autoOn }, ret.spot, loopOn ? true : ret.wasAuto);
         }, 3000); }
       }
     }
@@ -815,7 +882,7 @@
   const auto = { wasDead: false, aliveSince: 0, tries: 0, last: 0 };
   function autoFollow() {
     if (!AUTO_GO_TO_LEADER || halted) return;
-    if (cfg.death && cfg.death.enabled) { auto.wasDead = false; return; }   // เปิดกลับจุดฟาร์มหลังตายไว้ → ไม่เดินไปหา lead
+    if ((cfg.death && cfg.death.enabled) || loopOn) { auto.wasDead = false; return; }   // เปิดกลับจุดฟาร์มหลังตาย / Full Loop → ไม่เดินไปหา lead (กันชนกัน)
     const NC = W.NC, g = W.__nc && W.__nc.game, p = g && g.player;
     if (!p || !NC || !NC.PartyNet || !NC.SQParty || !NC.SQParty.goTo) return;
     if ((p.dead || 0) > 0) { auto.wasDead = true; auto.aliveSince = 0; auto.tries = 0; return; }
@@ -1046,5 +1113,5 @@
   W.__ncdashAuto = setInterval(autoFollow, 1000);
 
   if (W.__ncdashTimer) clearInterval(W.__ncdashTimer);  // วางซ้ำใน Console ได้ ไม่ซ้อนกัน
-  W.__ncdashTimer = setInterval(() => { const d = read(); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
+  W.__ncdashTimer = setInterval(() => { const d = read(); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
 })();
