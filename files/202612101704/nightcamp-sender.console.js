@@ -54,6 +54,7 @@
 
     const j = NC.JOBS && NC.JOBS[p.job];
     return {
+      warps: safe(warpList, null),
       name: p.name, lv: p.lv | 0, xp: p.xp || 0, xpNeed: safe(() => NC.xpNext(p.lv), 0), lvMax: NC.LV_MAX || 99,
       job: p.job, jobName: (j && j.name) || p.job, jobLv: p.jobLv | 0, jobXp: p.jobXp || 0,
       jobXpNeed: safe(() => NC.jobXpNeed.run(NC, [p.jobLv, p.job]), 0), jobMax: safe(() => NC.jobMax(p), 0),
@@ -105,7 +106,8 @@
         const coins = (g.player && g.player.coins) | 0;
         const why = g.player && g.player.dead > 0 ? 'ตายอยู่' : 'เหรียญไม่พอ (มี ' + coins + ') หรือเพิ่งวาร์ปไปไม่ถึง 1.5 วิ';
         console.log('[ncdash] dashboard สั่ง วาร์ปไป', NC.MAPS[id].name || id, a ? 'ส่งคำขอแล้ว' : 'ไม่สำเร็จ: ' + why);
-        if (a) wf = { map: id, t0: Date.now(), last: 0, tries: 0 };   // ถึงแมพแล้วเดินไปหา lead ต่อ
+        if (a && c.which === 'free') { fl.pauseUntil = Date.now() + 10 * 60 * 1000; logj('เลือกแมพเอง → พักวาร์ปตาม/เดินตามหัวหน้า 10 นาที'); }
+        if (a && c.which !== 'free') wf = { map: id, t0: Date.now(), last: 0, tries: 0 };   // ถึงแมพแล้วเดินไปหา lead ต่อ (วาร์ปเลือกแมพเอง = ไม่เดินตาม lead)
         if (!a && g.toast) g.toast('วาร์ปไป ' + (NC.MAPS[id].name || id) + ' ไม่ได้ · ' + why);
       } else if (c.kind === 'auto') {
         if (!c.on) { setLoop(false); stopAll('สั่งปิด AUTO'); }   // ปิด AUTO = หยุดทุกอย่าง (ไม่งั้นรอบที่ค้างจะเปิด AUTO กลับเอง)
@@ -432,7 +434,7 @@
         }
         if (!(job && (job.parent || (job.ret && job.ret.spot)))) followLead();
         // คราฟไม่ได้สักขวดเพราะวัสดุ/เหรียญไม่พอ → กลับไปฟาร์ม และพักการเช็กยา 30 นาที (กันวิ่งไปแคมป์ซ้ำทุก 5 นาที)
-        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('⚠️ คราฟยาไม่ได้ · ' + (why.join(' · ') || 'วัสดุ/เหรียญไม่พอ') + ' → กลับไปฟาร์มต่อ (พักเช็กยา 30 นาที)'); }
+        if (!made && short) { refillPauseUntil = Date.now() + 30 * 60 * 1000; return endJob('⚠️ คราฟยาไม่ได้ · ' + (why.join(' · ') || 'วัสดุ/เหรียญไม่พอ') + (pendingJob.parent ? ' → ไปขายของต่อ' : ' → กลับไปฟาร์มต่อ') + ' (พักเช็กยา 30 นาที)'); }
         endJob('คราฟยาเสร็จ');
       } catch (e) { endJob('คราฟยาเกิดข้อผิดพลาด: ' + e.message); }
     };
@@ -588,6 +590,19 @@
     const g = G_(); if (toast && g && g.toast) g.toast('Dashboard: ' + t);
   }
   const takeEvents = () => EVQ.splice(0, EVQ.length);
+  // แมพที่วาร์ปได้ (กองไฟติดแล้ว = เคยไปถึง: NC.Econ.state.visited · ค่ายกลางป่าวาร์ปได้เสมอ) พร้อมเลเวลแมพและค่าวาร์ป
+  function warpList() {
+    const NC = W.NC, M = NC && NC.MAPS; if (!M) return null;
+    const vis = (NC.Econ && NC.Econ.state && NC.Econ.state.visited) || {};
+    let costs = {}; try { costs = (NC.OnlineWorld.snap.self.travel || {}).costs || {}; } catch (e) { /* ignore */ }
+    const out = [];
+    for (const id of Object.keys(M)) {
+      if (id !== 'camp' && !vis[id]) continue;
+      const m = M[id] || {}, lv = /Lv\s*(\d+)/.exec(m.lvText || '');
+      out.push({ id, n: String(m.name || id).slice(0, 40), lv: lv ? +lv[1] : 0, c: costs[id] != null ? +costs[id] : null });
+    }
+    return out.sort((a, b) => (a.id === 'camp' ? -1 : b.id === 'camp' ? 1 : a.lv - b.lv || a.n.localeCompare(b.n, 'th'))).slice(0, 200);
+  }
   const spotKey = () => 'ncdash_spot_' + (+W.__ncScreen || 0);
   let srvSpot = null;   // จุดฟาร์มที่โปรแกรมจำไว้ตามชื่อตัวละคร (ใช้เมื่อโปรไฟล์/จอนี้ยังไม่เคยบันทึก)
   function loadSpot() { let s = null; try { s = JSON.parse(W.localStorage.getItem(spotKey()) || 'null'); } catch (e) { /* ignore */ } return s || srvSpot; }
@@ -920,6 +935,52 @@
       if (ok) wf = null;
     } catch (e) { wf = null; }
   }
+  // ---------- ตามหัวหน้าทีม: หัวหน้าวาร์ปไปแมพอื่น → วาร์ปตาม · อยู่แมพเดียวกันแต่ไกลเกิน → เดินกลับไปใกล้หัวหน้า ----------
+  // ตั้งที่ ⚙ > 👑 ตามหัวหน้าทีม (cfg.follow: warp / leash / dist) · ไม่ตามตอนมีงานค้าง (ขาย/คราฟ/กลับฟาร์ม/ย้าย CH) หรือกดหยุดอยู่
+  // หัวหน้ากลับแคมป์ (ไปขายของ) = ไม่วาร์ปตาม · ใช้ฟังก์ชันของเกมเอง (NC.Econ.warp / NC.SQParty.goTo)
+  const fl = { pauseUntil: 0, lmap: '', lmapSince: 0, tried: '', warpT: 0, warnFor: '', leashT: 0, autoBack: false };
+  function followTick() {
+    const F = (cfg && cfg.follow) || {};
+    if (halted || job || wf || Date.now() < fl.pauseUntil) return;
+    const NC = W.NC, g = G_(), p = g && g.player, now = Date.now();
+    if (!p || p.dead > 0 || !NC || !NC.PartyNet || !NC.SQParty || !NC.SQParty.goTo || !NC.Econ) return;
+    if (dth.ret) return;
+    if (NC.Online && NC.Online.enabled && !(NC.OnlineWorld && NC.OnlineWorld.ready)) return;
+    const T = NC.Travel;
+    // เดินไปหาหัวหน้าเสร็จแล้ว → เปิด AUTO ต่อ (การเดินของเกมปิด AUTO ระหว่างทาง)
+    if (fl.autoBack && !(T && T.on)) { fl.autoBack = false; if (!NC.Auto.on && g.mapId !== 'camp') { try { NC.Auto.toggle(g); logj('ถึงหัวหน้าแล้ว → เปิด AUTO ต่อ'); } catch (e) { /* ignore */ } } }
+    let PN, R, w;
+    try { PN = NC.PartyNet; R = PN.roster(); if (!PN.inParty() || !R || !R.lead || PN.isLeader()) return; w = PN.where && PN.where(R.lead); } catch (e) { return; }
+    const lm = (w && w.map) || ((PN.member && PN.member(R.lead)) || {}).mapId || '';
+    if (!lm) return;
+    if (lm !== fl.lmap) { fl.lmap = lm; fl.lmapSince = now; fl.tried = ''; }
+    // --- วาร์ปตาม ---
+    if (lm !== g.mapId) {
+      if (F.warp === false || lm === 'camp' || (w && w.dead)) return;
+      if (now - fl.lmapSince < 5000 || fl.tried === lm || now - fl.warpT < 20000) return;   // รอให้หัวหน้าอยู่แมพนั้นนิ่ง 5 วิก่อน
+      fl.tried = lm; fl.warpT = now;
+      const name = (NC.MAPS[lm] && NC.MAPS[lm].name) || lm, list = (() => { try { return warpList() || []; } catch (e) { return []; } })(), it = list.find((x) => x.id === lm);
+      const warn = (t) => { logj('ตามหัวหน้า: ' + t); if (fl.warnFor !== lm) { fl.warnFor = lm; emit('round', 'วาร์ปตามหัวหน้าไม่ได้ · ' + t); } };
+      if (!it) return warn(name + ' ยังไม่เคยจุดกองไฟ (วาร์ปไม่ได้) · ' + p.name + ' ต้องเดินไปเอง');
+      if (it.c != null && (p.coins | 0) < it.c) { fl.tried = ''; return warn(p.name + ' เหรียญไม่พอวาร์ปไป ' + name + ' (ต้องใช้ ' + it.c + ' มี ' + (p.coins | 0) + ')'); }   // เหรียญพอเมื่อไรวาร์ปตามเอง (แจ้งเตือนครั้งเดียว)
+      const a = NC.Econ.warp(g, lm, { auto: true });
+      logj('หัวหน้าไป ' + name + ' → วาร์ปตาม', a ? 'ส่งคำขอแล้ว' : 'ไม่สำเร็จ');
+      if (!a) fl.tried = '';   // ส่งไม่ได้ (เพิ่งวาร์ป/โหลดอยู่) → ลองใหม่รอบถัดไป (เว้น 20 วิ)
+      if (a) { fl.warnFor = ''; fl.autoBack = !!NC.Auto.on || fl.autoBack; wf = { map: lm, t0: now, last: 0, tries: 0 }; }   // ถึงแมพแล้ว warpFollow เดินไปหาหัวหน้าต่อ
+      return;
+    }
+    // --- อยู่แมพเดียวกัน: ไกลเกิน → เดินกลับไปใกล้หัวหน้า ---
+    fl.tried = ''; fl.warnFor = '';
+    if (F.leash === false || g.mapId === 'camp' || !w || w.x == null || w.dead) return;
+    if (T && T.on) return;
+    const lim = Math.max(200, +F.dist || 600), d = Math.hypot(w.x - p.x, w.y - p.y);
+    if (d <= lim || now - fl.leashT < 8000) return;
+    fl.leashT = now;
+    const wasAuto = !!NC.Auto.on, ok = NC.SQParty.goTo(R.lead);
+    logj('ห่างหัวหน้า ' + Math.round(d) + ' (เกิน ' + lim + ') → เดินกลับไปหา ' + PN.nameOf(R.lead), ok ? 'เริ่มเดิน' : 'ไม่สำเร็จ');
+    if (ok && wasAuto) fl.autoBack = true;
+  }
+  setInterval(followTick, 3000);
   // ---- Squad: ชวนเข้าปาร์ตี้ / รับคำชวนอัตโนมัติ (ตั้งที่ ⚙ > Squad) ----
   // รับเฉพาะคำชวนจากหัวตี้ที่อยู่ squad เดียวกันใน dashboard เท่านั้น (ไม่รับของผู้เล่นอื่น)
   // ชวนใช้ NC.PartyNet.invite(peer) ของเกมเอง ต้องอยู่ห้อง/แชนแนลเดียวกันถึงจะเห็นกัน
@@ -1113,5 +1174,17 @@
   W.__ncdashAuto = setInterval(autoFollow, 1000);
 
   if (W.__ncdashTimer) clearInterval(W.__ncdashTimer);  // วางซ้ำใน Console ได้ ไม่ซ้อนกัน
-  W.__ncdashTimer = setInterval(() => { const d = read(); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
+  // เลเวลอัพ / จ็อบเลเวลอัพ / เปลี่ยนอาชีพ → แจ้งเตือน (ส่งเป็น event ไปให้โปรแกรมส่งต่อ Discord/มือถือ)
+  //  โปรแกรมรุ่นใหม่รับหัวข้อ 'level' (srvFeat) · รุ่นเก่ารับแค่ weight/round/potion → ส่งเป็น 'round' แทน และขึ้นต้นข้อความด้วยเลขเลเวลกันโดนตัวกันซ้ำ
+  let lvPrev = null, srvFeat = [];
+  function lvWatch(d) {
+    if (!d || !d.name || !(d.lv > 0)) return;
+    const now = { name: d.name, lv: d.lv | 0, jl: d.jobLv | 0, jn: String(d.jobName || '') }, was = lvPrev; lvPrev = now;
+    if (!was || was.name !== now.name) return;   // เห็นครั้งแรก/เปลี่ยนตัวละคร = จำไว้เฉย ๆ
+    const k = srvFeat.includes('level') ? 'level' : 'round';
+    if (now.lv > was.lv && now.lv - was.lv <= 20) emit(k, 'Lv ' + now.lv + ' 🎉 เลเวลอัพ (จาก ' + was.lv + ')');
+    if (now.jn && was.jn && now.jn !== was.jn) emit(k, 'อาชีพ ' + now.jn + ' 🧭 เปลี่ยนอาชีพ (จาก ' + was.jn + (now.jl ? ' · Job Lv ' + now.jl : '') + ')');
+    else if (now.jl > was.jl && now.jl - was.jl <= 20) emit(k, 'Job Lv ' + now.jl + ' ⭐ จ็อบเลเวลอัพ ' + now.jn + ' (จาก ' + was.jl + ')');
+  }
+  W.__ncdashTimer = setInterval(() => { const d = read(); lvWatch(d); if (d) post('/api/report', { id, data: d, ev: takeEvents() }, (res) => { if (res && Array.isArray(res.feat)) srvFeat = res.feat; if (res && res.settings) cfg = res.settings; squadInfo = (res && res.squad) || null; oursList = (res && res.ours) || oursList; if (res && res.spot && typeof res.spot.map === 'string') srvSpot = res.spot; for (const c of (res && res.cmds) || []) runCmd(c); }); }, EVERY_MS);
 })();
