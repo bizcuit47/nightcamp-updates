@@ -188,6 +188,7 @@ function cardHtml(c) {
     <div class="stats"><span>❤ <b>${fmt(d.hp)}/${fmt(d.maxHp)}</b></span><span>💰 <b>${fmt(d.coins)}</b></span>${pot ? `<span>🧪 <b>${esc(pot)}</b></span>` : ''}<span>🎒 <b>${gear.length}${d.bagCap ? '/' + d.bagCap : ''}</b></span></div>
     ${potHtml(c)}
     ${goHtml(c)}
+    ${warpHtml(c)}
     ${toolsHtml(c)}
     <div class="sum" data-open="${esc(c.id)}">${open ? '▼' : '▶'} ไอเทม <span class="g">เทพ ${god}</span> · <span class="b">ดี ${good}</span></div>`;
   if (open) {
@@ -452,6 +453,10 @@ function openSettings() {
     <div class="frow"><label><input type="checkbox" id="d_autoOn" ${(C.death || {}).autoOn !== false ? 'checked' : ''}> เปิด AUTO ต่อ (ถ้าเปิดอยู่ก่อนตาย)</label></div>
     <div class="frow"><span class="hint">ที่เดิม = จุดที่กด 📍 บันทึกไว้ ถ้าไม่ได้บันทึกใช้ตำแหน่งล่าสุดก่อนตาย · ตายเกิน 3 ครั้งใน 15 นาทีจะหยุดกลับเองและแจ้งเตือน · เปิดข้อนี้แล้วจะไม่เดินไปหา lead หลังฟื้น</span></div></div>
     <div class="frow"><label><input type="checkbox" id="c_ret" ${C.returnToLead !== false ? 'checked' : ''}> ทำเสร็จแล้วเดินกลับไปหา lead ปาร์ตี้</label></div>
+    <h3>👑 ตามหัวหน้าทีม</h3><div class="sec">
+    <div class="frow"><label><input type="checkbox" id="f_warp" ${(C.follow || {}).warp !== false ? 'checked' : ''}> หัวหน้าวาร์ปไปแมพอื่น → ลูกทีมวาร์ปตามเอง แล้วเดินไปหา</label></div>
+    <div class="frow"><label><input type="checkbox" id="f_leash" ${(C.follow || {}).leash !== false ? 'checked' : ''}> อยู่แมพเดียวกันแต่ห่างหัวหน้าเกิน</label><input type="number" id="f_dist" min="200" step="100" value="${(C.follow || {}).dist ?? 600}"><span class="hint">→ เดินกลับไปใกล้หัวหน้า แล้วเปิด AUTO ต่อ</span></div>
+    <div class="frow"><span class="hint">ใช้กับลูกทีมเท่านั้น · หัวหน้ากลับแคมป์ (ไปขายของ) ไม่ตาม · ไม่ตามระหว่างรอบขาย/คราฟ/กลับฟาร์ม/ย้าย CH หรือหลังกดหยุด · แมพที่ยังไม่เคยจุดกองไฟหรือเหรียญไม่พอ = แจ้งเตือนแทน · กด 🔥 วาร์ปไปแมพที่เลือกเอง = พักการตาม 10 นาที</span></div></div>
     <h3>🎒 น้ำหนักถึงเกณฑ์ → กลับไปขายของ</h3><div class="sec">
     <div class="frow"><label><input type="checkbox" id="r_enabled" ${RD.enabled ? 'checked' : ''}> เปิดใช้</label><span class="hint">เมื่อเกมขึ้นหน้าต่าง "AUTO หยุด · ของหนัก" หรือน้ำหนักถึงเกณฑ์</span></div>
     <div class="frow"><label>เกณฑ์น้ำหนัก</label><input type="number" id="r_at" min="50" max="100" value="${RD.at ?? 90}"><span class="hint">%</span>
@@ -481,6 +486,7 @@ function saveSettings() {
   const next = { potion: { enabled: $('#p_enabled').checked, place: $('#p_place').value, red: $('#p_red').value, blue: $('#p_blue').value, target: Math.max(10, n('p_redTarget') | 0), redOn: $('#p_redOn').checked, blueOn: $('#p_blueOn').checked, redTarget: Math.max(10, n('p_redTarget') | 0), blueTarget: Math.max(10, n('p_blueTarget') | 0), min, chars: readPotChars() },
     death: { enabled: $('#d_enabled').checked, autoOn: $('#d_autoOn').checked },
     returnToLead: $('#c_ret').checked,
+    follow: { warp: $('#f_warp').checked, leash: $('#f_leash').checked, dist: Math.max(200, n('f_dist') | 0 || 600) },
     round: { enabled: $('#r_enabled').checked, at: Math.max(50, Math.min(100, n('r_at') | 0 || 90)), mode: $('#r_mode').value, repair: $('#r_repair').checked, potionsFirst: $('#r_potions').checked, sellMats: $('#r_mats').checked, resume: $('#r_resume').checked, autoOn: $('#r_autoOn').checked },
     stash: { weapon: st('weapon'), other: st('other'), sellWeapons: $('#s_sell').checked },
     hop: { enabled: $('#h_enabled').checked, people: n('h_people') || 2, secs: n('h_secs') || 60 },
@@ -516,7 +522,18 @@ function goHtml(c) {
       <button data-golead="${esc(c.id)}" ${off} title="เดินไปหา lead">พาไปหา</button>
       <button data-warplead="${esc(c.id)}" ${canWarp(leadOther) ? '' : 'disabled'} title="${esc(wtip(leadOther))}">🔥 วาร์ป</button></div>` : ''}`;
 }
-const ui = { go: {} };   // เป้าหมายที่เลือกไว้ต่อ browser (ไม่ให้ dropdown เด้งกลับตอนรีเฟรช)
+// วาร์ปไปแมพที่เลือกเอง (เฉพาะแมพที่กองไฟติดแล้ว) · ไม่กลับจุดฟาร์ม ไม่เดินตาม lead
+function warpHtml(c) {
+  const d = c.data, W = Array.isArray(d.warps) ? d.warps.filter((w) => w.id !== d.mapId) : null;
+  if (!W) return '<div class="hint">รายชื่อแมพวาร์ป: อัปเดตสคริปต์ตัวส่งก่อน</div>';
+  if (!W.length) return '<div class="hint">ยังไม่มีแมพที่วาร์ปได้ (ต้องเดินไปจุดกองไฟก่อน)</div>';
+  const coins = d.coins | 0, cur = W.find((w) => w.id === ui.wp[c.id]) || W[0];
+  const lab = (w) => (w.lv ? 'Lv ' + w.lv + ' · ' : '') + w.n + ' · ' + (w.c == null ? '?' : w.c ? fmt(w.c) + ' เหรียญ' : 'ฟรี') + (w.c > coins ? ' (เงินไม่พอ)' : '');
+  const ok = c.age < 10 && !d.dead && !(cur.c > coins);
+  return `<div class="go"><select data-wpsel="${esc(c.id)}" title="แมพที่กองไฟติดแล้ว ${W.length + 1} แมพ">${W.map((w) => `<option value="${esc(w.id)}" ${w.id === cur.id ? 'selected' : ''}>${esc(lab(w))}</option>`).join('')}</select>
+    <button data-wpgo="${esc(c.id)}" ${ok ? '' : 'disabled'} title="วาร์ปไปแมพที่เลือก (ลูกไฟนำทาง) · ไม่กลับจุดฟาร์ม">🔥 วาร์ปไปแมพ</button></div>`;
+}
+const ui = { go: {}, wp: {} };   // เป้าหมายที่เลือกไว้ต่อ browser (ไม่ให้ dropdown เด้งกลับตอนรีเฟรช)
 const rowBest = (g) => (g.rows || []).reduce((m, r) => Math.max(m, r.t | 0), 0);
 
 function render() {
@@ -532,7 +549,7 @@ function render() {
   // ลบการ์ดที่ไม่ได้เลือก
   for (const el of [...grid.children]) if (!ids.includes(el.dataset.id)) { cache.delete(el.dataset.id); el.remove(); }
   ids.forEach((id, i) => {
-    const c = byId[id], html = cardHtml(c) + JSON.stringify(ui.go[id] || '') + JSON.stringify(state.settings || '') + prefs.tier + prefs.q + prefs.mats;
+    const c = byId[id], html = cardHtml(c) + JSON.stringify(ui.go[id] || '') + JSON.stringify(ui.wp[id] || '') + JSON.stringify(state.settings || '') + prefs.tier + prefs.q + prefs.mats;
     let el = grid.querySelector(`[data-id="${CSS.escape(id)}"]`);
     if (!el) { el = document.createElement('div'); el.dataset.id = id; grid.appendChild(el); }
     el.className = 'card' + (c.age < 10 ? '' : ' off') + (c.data.dead ? ' dead' : '') + (c.data.loop && c.age < 10 ? ' looping' : '');
@@ -580,6 +597,12 @@ document.addEventListener('click', (e) => {
       }
       if (cmd) { post('/api/cmd', { id, cmd }); gb.textContent = '✓ ส่งแล้ว'; setTimeout(() => cache.delete(id), 1500); }
     }
+  }
+  const wg = e.target.closest('[data-wpgo]');
+  if (wg && !wg.disabled) {
+    const id = wg.dataset.wpgo, c = state.clients.find((x) => x.id === id), W = (c && c.data.warps || []).filter((w) => w.id !== c.data.mapId);
+    const w = W.find((x) => x.id === ui.wp[id]) || W[0];
+    if (w) { post('/api/cmd', { id, cmd: { kind: 'warp', mapId: w.id, which: 'free' } }); wg.textContent = '✓ ส่งแล้ว'; setTimeout(() => cache.delete(id), 1500); }
   }
   const au = e.target.closest('[data-auto]');
   if (au && !au.disabled) { post('/api/cmd', { id: au.dataset.auto, cmd: { kind: 'auto', on: au.dataset.on === '1' } }); au.textContent = '✓ ส่งแล้ว'; }
@@ -650,6 +673,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.dataset.gosel) { ui.go[e.target.dataset.gosel] = e.target.value; cache.delete(e.target.dataset.gosel); }
+  if (e.target.dataset.wpsel) { ui.wp[e.target.dataset.wpsel] = e.target.value; cache.delete(e.target.dataset.wpsel); render(); }
   const s = e.target.dataset.sel;
   if (s) {
     const n = Object.entries(sel).filter(([k, v]) => v && state.clients.some((c) => c.id === k)).length;
